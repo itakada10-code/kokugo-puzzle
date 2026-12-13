@@ -515,6 +515,8 @@ function renderBattle(stageId){
   document.getElementById("skill").addEventListener("click", useSkill);
   document.getElementById("help").addEventListener("click", useHelp);
   layoutBattle();
+  // 最後の 問題に 正かいした 直後に とじた・もどった ときは、ここで クリアに する
+  if (B.i >= B.order.length) return clearStage();
   showQ(B.i > 0 || B.solved.length ? "つづきから はじめよう！" : `${ST.monster.em} ${ST.monster.name}が あらわれた！ 問題に 正かいして まほうを とこう！`);
 }
 const curQ = () => QS[B.order[B.i]];
@@ -539,7 +541,7 @@ function drawTools(){
   hb.classList.toggle("ready", !!nx && pct >= 1);
 }
 function skillUsable(p, q){
-  if (SKILL_ID(p) === "minuku") return B.form === "k" ? !B.reveal : liveChoices().length > 2;
+  if (SKILL_ID(p) === "minuku") return B.form === "k" ? !B.reveal : liveChoices().length > 2 && liveChoices().some(k => q.ch[k] !== q.a && !B.ng.includes(q.ch[k]));
   if (SKILL_ID(p) === "tate") return !B.shield;
   return B.form !== "c2";
 }
@@ -564,7 +566,7 @@ function useSkill(){
   B.skill--; SFX.up();
   if (SKILL_ID(p) === "minuku") {
     if (B.form === "k") { B.reveal = true; save(); drawDisp(); drawStatus(); say(`${h.skill.em} ${h.skill.name}！ 答えは「${revealOf(q)}」の 形だよ。`, "hint"); }
-    else { const live = liveChoices(), k = live.find(k => q.ch[k] !== q.a && B.ng.includes(q.ch[k])) ?? live.find(k => q.ch[k] !== q.a); B.off.push(k); save(); showQ(`${h.skill.em} ${h.skill.name}！ まちがいを 1つ けしたよ。`); }
+    else { const live = liveChoices(), k = live.find(k => q.ch[k] !== q.a && !B.ng.includes(q.ch[k])); B.off.push(k); save(); showQ(`${h.skill.em} ${h.skill.name}！ まちがいを 1つ けしたよ。`); }
   } else if (SKILL_ID(p) === "tate") { B.shield = true; save(); drawStatus(); say(`${h.skill.em} ${h.skill.name}！ つぎの 反撃を ふせぐよ。`, "ok"); }
   else setForm("c2", `${h.skill.em} ${h.skill.name}！ 答えを 2択に しぼったよ。`);
 }

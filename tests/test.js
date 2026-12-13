@@ -500,6 +500,38 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await ctxSW.close();
   }
 
+  // ===== レビューで 見つかった こと =====
+  if (want('レビュー')) {
+    console.log('\n[レビュー] 最後の 問題の 直後に 再読み込み・見ぬくで 消す 選択肢');
+    const ctx = await browser.newContext({ ...devices['iPhone SE (3rd gen)'], serviceWorkers: 'block' }); const page = await ctx.newPage(); watch(page);
+    await page.goto(base); await page.waitForTimeout(200);
+    await newPlayer(page, 0, 3, 'mimiusa');
+    await page.locator('[data-act="select"]').click(); await page.locator('[data-stage="g3-kaki"]').click(); await page.waitForTimeout(100);
+    for (let k = 0; k < 4; k++) await answerRight(page, false);
+    const q = await cur(page); await choose(page, q, q.a, false); await page.waitForTimeout(100);
+    await page.reload(); await page.waitForTimeout(300);
+    await page.locator('[data-act="slots"]').click(); await page.locator('[data-slot="0"]').click(); await page.locator('[data-act="select"]').click();
+    await page.locator('[data-stage="g3-kaki"]').click(); await page.waitForTimeout(200);
+    const cleared = await page.locator('.ov:has-text("まほうが とけた")').count() === 1;
+    await closeAfterClear(page, false);
+    const pp = await player(page);
+    ok(cleared && pp.friends['g3-kaki'] && pp.cleared['g3-kaki'] && !pp.battles['g3-kaki'], '最後の 問題に 正かいした 直後に 再読み込みしても、ステージに 入りなおすと クリアに なる（とちゅうで こわれない）');
+    // フミネコの 見ぬく：もう まちがえた（おせない）選択肢では なく、おせる まちがいを けす
+    await page.locator('[data-act="home"]').click(); await newPlayer(page, 1, 4, 'fumineko');
+    await page.locator('[data-act="select"]').click(); await page.locator('[data-stage="g4-kaki"]').click(); await page.waitForTimeout(100);
+    await page.evaluate(() => window.__kanji.setRand(() => 1));
+    let q2 = await cur(page); await wrong(page, q2, q2.ch.find(c => c !== q2.a), false);
+    const enabled = () => page.locator('.choices .btn:not([disabled])').count();
+    const before = await enabled();
+    await page.locator('#skill').click(); await page.waitForTimeout(100);
+    ok((await enabled()) === before - 1, `見ぬく（4択）：おせる 選択肢が 1つ へる（${before} → ${await enabled()}）`);
+    const live = await page.evaluate(() => { const K = window.__kanji, q = K.curQ(); return K.liveChoices().filter(k => q.ch[k] !== q.a && !K.B.ng.includes(q.ch[k])).length; });
+    ok(live === 1 && await page.locator('#skill').isDisabled() === false, 'おせる まちがいが 1つ のこって いる');
+    await page.locator('#skill').click(); await page.waitForTimeout(100);
+    ok(await page.locator('#skill').isDisabled(), 'おせる まちがいが なくなったら 見ぬく（4択）は おせない');
+    await ctx.close();
+  }
+
   // ===== まとめ =====
   ok(external.length === 0, `外部への 通信が 0件（${external.slice(0, 3).join(' ')}）`);
   ok(errors.length === 0, `エラーが 0件（${errors.slice(0, 3).join(' / ')}）`);

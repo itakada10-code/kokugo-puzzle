@@ -1,8 +1,40 @@
 # 漢字ワールド（小学3〜6年 国語の学習RPG）
 
 なかまの モンスターと いっしょに、漢字の 読み・書き・ことばの 問題で バトルする 学習ゲーム。
-算数ワールド（itakada10-code/sansu-puzzle）と 同じ しくみ・同じ 決めごと（課金・広告・ログイン・外部通信なし、負けない）で 作る。
+算数ワールド（itakada10-code/sansu-puzzle）と 同じ しくみ・同じ 決めごとで 作っています。
 
-- 計画：`docs/plan.md`　問題一覧：`docs/questions_all.md`
-- 問題データの 点検：`node tests/check_data.js`
-- 問題一覧の 作りなおし：`node tests/export_questions.js`
+- 課金・広告・ガチャ・外部リンク・ログイン・名前の 入力は ありません。外部への 通信も ありません
+- 負けません。ハートが 0に なると「ひとやすみ」して 全回復。けいけんち・コインは へりません
+- 回答の 記録は その 端末の 中（localStorage）だけに 保存します
+
+![画面の 一覧](docs/screenshots.png)
+
+## 遊び方
+
+1. 「はじめる」→ ぼうけんしゃ（3つの 枠）→ 学年 → さいしょの なかま（フミネコ・ミミウサ・ペンペン）を えらぶ
+2. 「たたかう」で ステージを えらぶ。1ステージ 5問。全部 正かいすると モンスターの まほうが とけて なかまに なる
+3. 読みの 問題は「かなタイル」で 答える（ミミウサは はじめから 4択）。考えて いると「まほうの光」が たまり、4択 → 2択に できる
+4. なかまに なった モンスターは「なかま」画面で 主人公に 入れかえられる（レベルは 共通。Lv5・Lv10 で しんか）
+5. おうちの人メニュー：ホームの ⚙️ を 2びょう 長おし（学年の 変更・単元ごとの 正かい率・データの 削除）
+
+問題は 3〜6年 各6ステージ、全24ステージ・120問。一覧は `docs/questions_all.md`。
+
+## 公開のしかた（GitHub Pages）
+
+1. GitHub の このリポジトリで Settings → General → Danger Zone → Change visibility → **Public**
+2. Settings → Pages → Branch を **main**・**/(root)** にして Save（`.nojekyll` は 入れて あります）
+3. 数分後に `https://itakada10-code.github.io/kokugo-puzzle/` で 開けます（検索には 出にくく して あります：`noindex`）
+4. スマホ・タブレットでは 一度 開くと、そのあとは 電波が なくても 遊べます（ホーム画面に 追加も できます）
+
+## 開発メモ
+
+| やること | コマンド |
+|---|---|
+| 問題データの 点検（配当表・音訓表との 照合など。常に 0 NG） | `node tests/check_data.js` |
+| 動作テスト（10機種・オフライン・全24ステージ通し。5分ほど） | `node tests/test.js`（`ONLY=かな,通し` で 節を しぼれる） |
+| 問題一覧の 作りなおし | `node tests/export_questions.js` |
+| 画面一覧の 画像を 作りなおす（テストの あとに） | `node tests/make_sheet.js` |
+
+- 問題を ふやす・直すときは `data/questions.js` だけを 直し、`node tests/check_data.js` が 0 NG で あることを 確かめる
+- `index.html` か `data/*.js` を 直したら `sw.js` の `VERSION` を 1つ 上げる（端末の 古い 版が 入れかわる）
+- くわしい しくみ・決めた ことは `docs/HOW_TO_REUSE.md`

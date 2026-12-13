@@ -67,6 +67,15 @@ h2{margin:.3em 0}
 .hero svg{position:absolute;left:-15%;top:-20%;width:130%;height:125%;overflow:visible;pointer-events:none}
 .hero .gf{animation:bob2 2.4s ease-in-out infinite}
 .hero.locked{filter:brightness(0) opacity(.22)}
+.nw{white-space:nowrap}
+.mon-av{display:flex;align-items:flex-end;justify-content:center;isolation:isolate}
+.mon-av .mf{font-size:4em;line-height:1;filter:drop-shadow(0 .06em 0 rgba(0,0,0,.15));animation:bob2 2.4s ease-in-out infinite}
+.mon-av img{width:100%;height:100%;object-fit:contain;animation:bob2 2.4s ease-in-out infinite}
+.mon-av.e2::before,.mon-av.e3::before{content:"";position:absolute;inset:-.2em;border-radius:50%;z-index:-1}
+.mon-av.e2::before{box-shadow:0 0 0 .18em #ffe58a,0 0 .9em .2em rgba(255,214,90,.55)}
+.mon-av.e3::before{background:radial-gradient(circle,rgba(255,240,170,.85),rgba(255,190,90,.35) 60%,transparent 72%);box-shadow:0 0 1.2em .4em rgba(255,200,80,.5)}
+.mon-av .crown{position:absolute;top:-.55em;left:50%;transform:translateX(-50%) rotate(-8deg);font-size:1.6em;z-index:1}
+
 .hero.evo{animation:evo 1.2s ease-out}
 @keyframes bob2{50%{transform:translateY(-.12em)}}
 @keyframes evo{0%{filter:brightness(3) saturate(0);transform:scale(.7)}60%{filter:brightness(1.6);transform:scale(1.12)}100%{filter:none;transform:scale(1)}}
@@ -252,7 +261,6 @@ const $app = document.getElementById("app");
 const SAVE_KEY = "kanjiWorld.v1";
 // データを 1つに まとめる（ステージの monster は MONSTERS の id → 中身）
 const DATA = Object.assign({}, GAME, { stages: STAGES.map(st => Object.assign({}, st, { monsterId: st.monster, monster: MONSTERS[st.monster] })) });
-const COLORS = ["#ffb35c","#7cc8ff","#93df78","#f7a8c4"];
 const LOG_MAX = 3000;
 
 // ---------- 文字 ----------
@@ -269,9 +277,11 @@ const stageOf = id => DATA.stages.find(s => s.id === id);
 
 // ---------- 保存 ----------
 const defaultState = () => ({ v:1, cur:null, sound:true, players:[null,null,null] });
-const newPlayer = (grade, hero, color) => ({ grade, hero, color, exp:0, coins:0, cleared:{}, friends:{}, stats:{}, battles:{}, log:[], lastDay:null });
+const newPlayer = (grade, partner) => ({ grade, partner, firstPartner: partner, exp:0, coins:0, cleared:{}, friends:{}, stats:{}, battles:{}, log:[], lastDay:null });
+// 古い 形の データ（hero・color の ころ）や こわれた データを 直す
+function fixPlayer(p){ if (!p) return p; if (!MONSTERS[p.firstPartner] || !MONSTERS[p.firstPartner].start) p.firstPartner = "fumineko"; if (!MONSTERS[p.partner]) p.partner = p.firstPartner; delete p.hero; delete p.color; return p; }
 let S = (function load(){
-  try { const s = localStorage.getItem(SAVE_KEY); if (s) { const o = Object.assign(defaultState(), JSON.parse(s)); if (!Array.isArray(o.players) || o.players.length !== 3) o.players = [null,null,null]; return o; } } catch(e) {}
+  try { const s = localStorage.getItem(SAVE_KEY); if (s) { const o = Object.assign(defaultState(), JSON.parse(s)); if (!Array.isArray(o.players) || o.players.length !== 3) o.players = [null,null,null]; o.players.forEach(fixPlayer); return o; } } catch(e) {}
   return defaultState();
 })();
 function save(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e) {} }
@@ -304,117 +314,30 @@ const SFX = {
 // ---------- つよさ ----------
 const needExp = lv => 15 * lv * (lv + 1);                  // この けいけんちで lv+1 に なる（Lv2：30、Lv3：90 …）
 const levelOf = exp => { let l = 1; while (exp >= needExp(l)) l++; return l; };
-const atkOf = p => DATA.heroes[p.hero].atk + (levelOf(p.exp) - 1) * 2;
-const defOf = p => DATA.heroes[p.hero].def + (levelOf(p.exp) - 1) * 2;
-const SPECIAL = { warrior:"ひっさつ！ かずぎり スラッシュ", mage:"ひっさつ！ すうじの だいまほう", archer:"ひっさつ！ ほしふる アロー" };
-const SHOT = { warrior:"⚔️", mage:"✨", archer:"➶" };
-// ---------- しんか（見た目は コードで かく。DATA.evoLv の レベルで かわる） ----------
-const evoOf = lv => DATA.evoLv.filter(l => lv >= l).length;            // 1〜5
-const evoName = (hero, st) => DATA.heroes[hero].evo[st - 1];
-const OL = 'stroke="#4a3b2f" stroke-width="1.6" stroke-linejoin="round"';
-const spark = (x, y, r, c) => `<path d="M${x} ${y-r}Q${x} ${y} ${x+r} ${y}Q${x} ${y} ${x} ${y+r}Q${x} ${y} ${x-r} ${y}Q${x} ${y} ${x} ${y-r}Z" fill="${c}"/>`;
-const mirror = g => `<g transform="translate(100 0) scale(-1 1)">${g}</g>`;
-const aura = (c, sp) => `<circle cx="50" cy="56" r="58" fill="${c}" opacity=".22"/><circle cx="50" cy="56" r="46" fill="${c}" opacity=".25"/>` + sp.map(([x,y,r]) => spark(x, y, r, "#fff3a8")).join("");
-function sword(x, y, L, rot, gold){
-  const m = gold ? "#f2c84b" : "#8a5a2b", b = gold ? "#fff6cf" : "#dfe6ee";
-  return `<g transform="translate(${x} ${y}) rotate(${rot})"><path d="M-3.6 0V${-L+7}L0 ${-L}L3.6 ${-L+7}V0Z" fill="${b}" ${OL}/><path d="M0 ${-L+6}V-3" stroke="#fff" stroke-width="1.2"/>`
-    + `<rect x="-10" y="-1.5" width="20" height="4.5" rx="2.2" fill="${m}" ${OL}/><rect x="-2.3" y="3" width="4.6" height="9" rx="1.5" fill="#6b4423" ${OL}/><circle cy="14.5" r="3" fill="${m}" ${OL}/></g>`;
+const atkOf = p => DATA.atk + (levelOf(p.exp) - 1) * 2;
+const defOf = p => DATA.def + (levelOf(p.exp) - 1) * 2;
+const SKILL_ID = p => MONSTERS[p.partner].skill;
+const skillOf = p => DATA.skills[SKILL_ID(p)];
+// ---------- しんか（Lv1・5・10。画像は かえず、よび名と かざりが かわる） ----------
+const evoOf = lv => DATA.evoLv.filter(l => lv >= l).length;            // 1〜3
+const monName = (id, st) => (DATA.evoTitle[(st || 1) - 1] ? DATA.evoTitle[st - 1] + " " : "") + MONSTERS[id].name;
+const partnerName = (p, st) => monName(p.partner, st || evoOf(levelOf(p.exp)));
+// ステージの モンスター → その ステージ
+const stageOfMonster = id => DATA.stages.find(s => s.monsterId === id);
+// つかえる なかま：さいしょに えらんだ 1ぴき ＋ まほうを といた モンスター
+function canUse(p, id){ const m = MONSTERS[id]; if (!m) return false; if (m.start) return id === p.firstPartner; const st = stageOfMonster(id); return !!(st && p.friends[st.id]); }
+// なかまの 絵（画像が とどいて ready:true に なるまでは 絵文字）。st＝しんかの 段階（2・3で かざり）
+function monHTML(id, size, st, cls){
+  const m = MONSTERS[id], s = st || 1;
+  const face = m.ready ? `<img src="assets/characters/${m.img}.webp" alt="" draggable="false">` : `<span class="mf">${m.em}</span>`;
+  return `<div class="hero mon-av e${s} ${cls || ""}" style="--hs:${size}px">${s >= 3 ? '<span class="crown">👑</span>' : ""}${face}</div>`;
 }
-function shield(kind){
-  if (kind === "kite") return `<path d="M-4 54H28V74Q28 90 12 100Q-4 90 -4 74Z" fill="#fff6dc" ${OL}/><path d="M0 58H24V74Q24 86 12 94Q0 86 0 74Z" fill="#f2c84b" ${OL}/><path d="M12 62V88M4 72H20" stroke="#fff" stroke-width="3.5"/>`;
-  const rim = kind === "iron" ? "#9aa6b2" : "#7a4a22";
-  return `<circle cx="12" cy="76" r="16" fill="${rim}" ${OL}/><circle cx="12" cy="76" r="12" fill="#b9773c"/><path d="M2 70H22M2 82H22" stroke="#8f5a2a" stroke-width="1.4"/><circle cx="12" cy="76" r="4" fill="#cfd6de" ${OL}/>`;
-}
-const KNIGHT = 'M18 64V34Q18 -1 50 -1Q82 -1 82 34V64Q73 64 71 54V40H29V54Q27 64 18 64Z';
-function wing(c){ return `<path d="M22 22Q6 14 -4 -6Q8 0 13 6Q6 -4 5 -14Q17 -4 24 14Z" fill="${c}" ${OL}/>`; }
-function warriorGear(s){
-  let b = "", f = "";
-  if (s === 5) b += aura("#ffd84a", [[-6,10,5],[104,6,6],[96,96,4],[0,92,4]]);
-  if (s >= 4) b += `<path d="M14 58Q50 50 86 58L102 100H-2Z" fill="#d63a33" ${OL}/>` + (s === 5 ? `<path d="M-2 100H102" stroke="#f2c84b" stroke-width="4"/>` : "");
-  if (s === 1) f += `<path d="M31 27Q31 7 50 7Q69 7 69 27Z" fill="#e8453c" ${OL}/><path d="M50 11V22M44.5 16.5H55.5" stroke="#fff" stroke-width="3.2"/>`;
-  if (s === 2) f += `<path d="M22 34Q22 3 50 3Q78 3 78 34Z" fill="#b8733a" ${OL}/><rect x="17" y="29" width="66" height="8" rx="4" fill="#8f5326" ${OL}/><path d="M50 4V29" stroke="#8f5326" stroke-width="2"/>`;
-  if (s >= 3) {
-    const hc = s === 5 ? "#f2c84b" : "#c9d1da", dk = s === 5 ? "#c99a1e" : "#8e99a6";
-    if (s === 5) f += wing("#ffffff") + mirror(wing("#ffffff"));
-    f += `<path d="${KNIGHT}" fill="${hc}" ${OL}/><rect x="27" y="35" width="46" height="5" rx="2" fill="${dk}"/><path d="M50 1V34" stroke="${dk}" stroke-width="2.4"/>`;
-    if (s === 3) f += `<path d="M50 1Q58 -15 76 -10Q62 -6 56 4Z" fill="#9aa4ae" ${OL}/>`;
-    if (s === 4) f += `<path d="M50 1Q60 -17 80 -10Q64 -5 57 5Z" fill="#e0443a" ${OL}/>`;
-    if (s === 5) f += `<circle cx="50" cy="22" r="4.5" fill="#4aa3ff" ${OL}/>`;
-  }
-  if (s === 3) f += `<path d="M16 78Q50 88 84 78V85Q50 95 16 85Z" fill="#d9443a" ${OL}/><path d="M78 84L90 100L80 98Z" fill="#d9443a" ${OL}/>`;
-  if (s >= 4) {
-    const ac = s === 5 ? "#fff6dc" : "#c9d1da", tr = s === 5 ? "#f2c84b" : "#8e99a6";
-    f += `<path d="M26 82Q50 76 74 82L72 96Q50 102 28 96Z" fill="${ac}" ${OL}/><path d="M50 79V99" stroke="${tr}" stroke-width="2.5"/><circle cx="86" cy="70" r="9" fill="${ac}" ${OL}/>`;
-  }
-  if (s >= 2) f += shield(s === 5 ? "kite" : s === 4 ? "iron" : "wood");
-  f += s === 1 ? sword(90, 76, 24, 10) : sword(91, 74, 28 + s * 4, s >= 3 ? -8 : 10, s === 5);
-  return [b, f];
-}
-function hatPoint(c, band, w, tipX, tipY, deco){
-  return `<path d="M${50-w*.55} 24Q50 20 ${50+w*.55} 24L${tipX+3} ${tipY+8}Q${tipX} ${tipY} ${tipX-4} ${tipY+6}Z" fill="${c}" ${OL}/><ellipse cx="50" cy="25" rx="${w}" ry="6" fill="${c}" ${OL}/>`
-    + (band ? `<path d="M${50-w*.52} 20Q50 15 ${50+w*.52} 20" stroke="${band}" stroke-width="4" fill="none"/>` : "") + (deco || "");
-}
-function staff(top, len, wood){
-  const x = 94, y = 100;
-  return `<path d="M${x} ${y}L${x+3} ${y-len}" stroke="${wood}" stroke-width="4.5" stroke-linecap="round"/><path d="M${x} ${y}L${x+3} ${y-len}" stroke="#4a3b2f" stroke-width="1" opacity=".4"/>` + top(x + 3, y - len);
-}
-const crystal = (x, y, c) => `<path d="M${x} ${y-12}L${x+6} ${y-3}L${x} ${y+5}L${x-6} ${y-3}Z" fill="${c}" ${OL}/><path d="M${x} ${y-10}L${x+2} ${y-3}L${x} ${y+2}" stroke="#fff" stroke-width="1.2" fill="none"/>`;
-const book = c => `<g transform="translate(-6 70) rotate(-12)"><rect width="22" height="18" rx="2" fill="${c}" ${OL}/><rect x="3" y="2" width="3" height="14" fill="#f2c84b"/></g>`;
-function mageGear(s){
-  let b = "", f = "";
-  if (s === 5) b += aura("#c9a8ff", [[-4,8,5],[106,10,5],[104,90,4]]) + `<ellipse cx="50" cy="70" rx="62" ry="16" fill="none" stroke="#7fe3ff" stroke-width="3" opacity=".7"/>`;
-  if (s >= 2) b += `<path d="M16 60Q50 52 84 60L96 100H4Z" fill="${["","#2f55b5","#6b4bc4","#283c8c","#4b34a0"][s-1]}" ${OL}/>`;
-  if (s === 4) b += `<text x="-10" y="20" font-size="15" font-weight="bold" fill="#ff7a9a">+</text><text x="100" y="40" font-size="15" font-weight="bold" fill="#ffb14a">−</text><text x="-12" y="58" font-size="13" font-weight="bold" fill="#6fd06f">÷</text>`;
-  if (s >= 4) f += `<path d="M22 76Q50 68 78 76L80 97Q50 104 20 97Z" fill="${s === 5 ? "#5b3fb0" : "#2f4aa0"}" stroke="#f2c84b" stroke-width="2.4"/><circle cx="50" cy="78" r="3.5" fill="#f2c84b"/>`;
-  const star = (x, y) => spark(x, y, 4, "#ffe066");
-  if (s === 1) f += hatPoint("#3f6fd1", 0, 22, 58, -8);
-  if (s === 2) f += hatPoint("#4466c8", "#2b3f8f", 30, 64, -16);
-  if (s === 3) f += hatPoint("#6a4bc4", 0, 32, 66, -18, star(44, 8) + star(56, -2) + spark(62, 12, 3, "#ffe066"));
-  if (s === 4) f += hatPoint("#2f3f8f", "#f2c84b", 33, 68, -20, `<circle cx="50" cy="17" r="3.5" fill="#7fe3ff" ${OL}/>` + star(58, -4));
-  if (s === 5) f += hatPoint("#5b3fb0", "#f2c84b", 35, 70, -22, `<path d="M44 0A7 7 0 1 0 52 10A6 6 0 1 1 44 0Z" fill="#ffe066"/>` + star(60, -8) + spark(38, 10, 3, "#fff"));
-  if (s === 1) f += `<path d="M88 86L96 58" stroke="#8a5a2b" stroke-width="3.5" stroke-linecap="round"/>` + spark(97, 54, 8, "#ffd23f");
-  if (s === 2) f += staff((x, y) => `<circle cx="${x+2}" cy="${y-3}" r="5" fill="none" stroke="#8a5a2b" stroke-width="4"/>`, 76, "#8a5a2b");
-  if (s === 3) f += staff((x, y) => crystal(x, y - 2, "#d8b8ff") + spark(x + 9, y - 12, 3, "#fff"), 82, "#7a4a22") + book("#8a3a3a");
-  if (s === 4) f += staff((x, y) => `<circle cx="${x}" cy="${y-5}" r="11" fill="#bdf3ff" opacity=".5"/>` + crystal(x, y - 2, "#7fe3ff"), 86, "#6b4423");
-  if (s === 5) f += staff((x, y) => `<circle cx="${x}" cy="${y-5}" r="12" fill="none" stroke="#f2c84b" stroke-width="3"/>` + [0,45,90,135,180,225,270,315].map(a => `<path d="M${x} ${y-21}V${y-25}" stroke="#f2c84b" stroke-width="2.5" transform="rotate(${a} ${x} ${y-5})"/>`).join("") + crystal(x, y - 1, "#ffb8f0"), 88, "#f2c84b") + book("#8a3a3a") + spark(14, 66, 4, "#fff3a8");
-  return [b, f];
-}
-function bow(x, h, c, w){
-  return `<path d="M${x} ${74-h}Q${x+h*.75} 74 ${x} ${74+h}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/><path d="M${x} ${74-h}Q${x+h*.75} 74 ${x} ${74+h}" stroke="#4a3b2f" stroke-width="1" fill="none" opacity=".5"/><path d="M${x} ${74-h}L${x} ${74+h}" stroke="#f4f4f4" stroke-width="1.3"/>`;
-}
-const arrow = (x1, x2, c, glow) => (glow ? `<path d="M${x1} 74H${x2}" stroke="#bdf3ff" stroke-width="6" opacity=".6"/>` : "") + `<path d="M${x1} 74H${x2}" stroke="${c}" stroke-width="2"/><path d="M${x2} 70L${x2+7} 74L${x2} 78Z" fill="#cfd6de" ${OL}/><path d="M${x1} 74l-5 -4M${x1} 74l-5 4" stroke="#f4e7c8" stroke-width="2.4"/>`;
-const feather = (x, y, rot) => `<g transform="translate(${x} ${y}) rotate(${rot})"><path d="M0 0Q3 -16 14 -24Q10 -10 3 1Z" fill="#f4e7c8" ${OL}/><path d="M1 0Q6 -12 13 -22" stroke="#c9b48a" stroke-width="1" fill="none"/></g>`;
-const HOOD = 'M5 86Q0 22 50 -4Q100 22 95 86L84 82Q86 42 50 34Q14 42 16 82Z';
-function archerGear(s){
-  let b = "", f = "";
-  if (s === 5) b += aura("#a8f08a", [[-4,12,5],[106,8,5],[100,96,4]]) + [[ -8,40,30],[108,52,-30],[92,-8,60]].map(([x,y,r]) => `<path d="M${x} ${y}q6 -8 12 0q-6 8 -12 0Z" fill="#6fd06f" transform="rotate(${r} ${x} ${y})"/>`).join("");
-  if (s >= 4) b += `<path d="M14 60Q50 52 86 60L98 100H2Z" fill="${s === 5 ? "#3f9a45" : "#2f6b34"}" ${OL}/>`;
-  if (s >= 2) b += `<g transform="rotate(-20 12 70)"><rect x="4" y="56" width="13" height="34" rx="3" fill="#8a5a2b" ${OL}/>${feather(6, 58, -20)}${feather(12, 58, 10)}</g>`;
-  if (s === 1) f += feather(50, 22, 10);
-  if (s === 2) f += `<path d="M18 32Q28 2 58 4Q80 6 86 32Q58 22 18 32Z" fill="#3f8f3a" ${OL}/>` + feather(66, 16, 40);
-  if (s >= 3) {
-    const hc = ["", "", "#4c9a3f", "#2f6b34", "#3f9a45"][s-1];
-    if (s >= 4) f += wing(s === 5 ? "#ffffff" : "#e9e2c8") + mirror(wing(s === 5 ? "#ffffff" : "#e9e2c8"));
-    f += `<path d="${HOOD}" fill="${hc}" ${OL}/>` + (s >= 4 ? `<path d="M16 82Q14 42 50 34Q86 42 84 82" stroke="#f2c84b" stroke-width="2.2" fill="none"/>` : "");
-    if (s === 3) f += feather(66, 10, 40);
-    if (s === 5) f += `<circle cx="50" cy="28" r="3.5" fill="#7fe3ff" ${OL}/>`;
-    f += `<path d="M18 70L84 94" stroke="#7a4a22" stroke-width="5"/>`;
-  }
-  const c = s === 5 ? "#f2c84b" : "#8a5a2b";
-  f += bow(86, s === 1 ? 16 : 18 + s * 3, c, s >= 4 ? 4.5 : 3.5);
-  if (s >= 3) f += arrow(82, 102, "#8a5a2b", s >= 4);
-  return [b, f];
-}
-const GEAR = { warrior:warriorGear, mage:mageGear, archer:archerGear };
-function heroHTML(p, size, stage, cls){
-  const s = stage || evoOf(levelOf(p.exp || 0)), [b, f] = GEAR[p.hero](s), vb = 'viewBox="-15 -20 130 125" aria-hidden="true"';
-  return `<div class="hero st${s} ${cls || ""}" style="--hs:${size}px;--c:${p.color}"><svg class="gb" ${vb}>${b}</svg><div class="body"><div class="eye l"></div><div class="eye r"></div><div class="cheek l"></div><div class="cheek r"></div><div class="mouth"></div></div><svg class="gf" ${vb}>${f}</svg></div>`;
-}
+const partnerHTML = (p, size, st, cls) => monHTML(p.partner, size, st || evoOf(levelOf(p.exp || 0)), cls);
 
 // ---------- 画面切りかえ ----------
 let screen = "title", arg = null;
 function go(name, a){ screen = name; arg = a; closeOverlay(); document.querySelectorAll(".toast").forEach(x => x.remove());
-  ({ title:renderTitle, slots:renderSlots, newGrade:renderNewGrade, newHero:renderNewHero, home:renderHome, select:renderSelect, battle:renderBattle, friends:renderFriends, status:renderStatus })[name](a); }
+  ({ title:renderTitle, slots:renderSlots, newGrade:renderNewGrade, newPartner:renderNewPartner, home:renderHome, select:renderSelect, battle:renderBattle, friends:renderFriends, status:renderStatus })[name](a); }
 const soundBtn = () => `<button class="btn icon" data-act="sound" aria-label="おと">${S.sound?"🔊":"🔇"}</button>`;
 const back = to => `<button class="btn icon" data-act="${to}" aria-label="もどる">⬅️</button>`;
 function bindCommon(root){
@@ -439,7 +362,7 @@ function renderTitle(){
 // ---------- ぼうけんしゃ えらび（3つの 枠。名前は 入れない） ----------
 function renderSlots(){
   const html = S.players.map((p, i) => p
-    ? `<button class="card" data-slot="${i}"><span class="em">${DATA.heroes[p.hero].em}</span><span>ぼうけんしゃ ${i+1}<span class="meta">${p.grade}年・${rb(evoName(p.hero, evoOf(levelOf(p.exp))))}・Lv ${levelOf(p.exp)}</span></span></button>`
+    ? `<button class="card" data-slot="${i}"><span class="em">${MONSTERS[p.partner].em}</span><span>ぼうけんしゃ ${i+1}<span class="meta">${p.grade}年・${esc(partnerName(p))}・Lv ${levelOf(p.exp)}</span></span></button>`
     : `<button class="card" data-slot="${i}"><span class="em">➕</span><span>ぼうけんしゃ ${i+1}<span class="meta">あたらしく はじめる</span></span></button>`).join("");
   $app.innerHTML = `<div class="screen"><div class="topbar">${back("title")}<div class="title">だれが あそぶ？</div>${soundBtn()}</div><div class="center"><div class="cards">${html}</div></div></div>`;
   bindCommon($app);
@@ -453,23 +376,23 @@ function renderNewGrade(a){
     ${[3,4,5,6].map(g => `<button class="card" data-g="${g}"><span class="em">${DATA.areas[g].em}</span><span>${g}年生<span class="meta">${rb(DATA.areas[g].name)}</span></span></button>`).join("")}
   </div></div></div>`;
   bindCommon($app);
-  $app.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => { SFX.tap(); go("newHero", { slot:a.slot, grade:+b.dataset.g }); }));
+  $app.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => { SFX.tap(); go("newPartner", { slot:a.slot, grade:+b.dataset.g }); }));
 }
-function renderNewHero(a){
-  let hero = a.hero || "warrior", color = a.color || DATA.heroes[hero].color, picked = false;
+function renderNewPartner(a){
+  const starts = Object.keys(MONSTERS).filter(k => MONSTERS[k].start);
+  let pick = a.partner || starts[0];
   const draw = () => {
-    $app.innerHTML = `<div class="screen"><div class="topbar"><button class="btn icon" id="bk" aria-label="もどる">⬅️</button><div class="title">キャラを えらぼう</div>${soundBtn()}</div><div class="center">
-      <div style="display:flex;align-items:center;gap:10px">${heroHTML({ hero, color }, 15)}<div class="bubble">${rb(DATA.heroes[hero].say)}</div></div>
-      <div class="cards">${Object.entries(DATA.heroes).map(([k, h]) => `<button class="card ${k===hero?"sel":""}" data-h="${k}"><span class="em">${h.em}</span><span>${rb(h.name)}<span class="meta">${h.start === "c" ? "はじめから 4択" : "入力で 答える"}・${h.wait > 1 ? "考える 時間 長め" : "考える 時間 ふつう"}<br>とくぎ ${h.skill.em} ${rb(h.skill.name)}</span></span></button>`).join("")}</div>
-      <div class="bubble" style="font-size:15px;line-height:1.6">${DATA.heroes[hero].skill.em} ${rb(DATA.heroes[hero].skill.name)}：${rb(DATA.heroes[hero].skill.say)}</div>
-      <div class="colors">${COLORS.map(c => `<button data-c="${c}" class="${c===color?"on":""}" style="background:${c}" aria-label="いろ"></button>`).join("")}</div>
-      <button class="btn primary" id="go" style="min-width:220px">この キャラで しゅっぱつ！</button>
+    const m = MONSTERS[pick], sk = DATA.skills[m.skill];
+    $app.innerHTML = `<div class="screen"><div class="topbar"><button class="btn icon" id="bk" aria-label="もどる">⬅️</button><div class="title">さいしょの なかまを えらぼう</div>${soundBtn()}</div><div class="center">
+      <div style="display:flex;align-items:center;gap:10px">${monHTML(pick, 15)}<div class="bubble">${rb(sk.say)}</div></div>
+      <div class="cards">${starts.map(k => { const x = MONSTERS[k], y = DATA.skills[x.skill]; return `<button class="card ${k===pick?"sel":""}" data-p="${k}"><span class="em">${x.em}</span><span>${esc(x.name)}<span class="meta">${y.start === "c" ? "はじめから 4択" : "かなで 答える"}・${y.wait > 1 ? "考える 時間 長め" : "考える 時間 ふつう"}<br>とくぎ ${y.em} ${rb(y.name)}</span></span></button>`; }).join("")}</div>
+      <div class="bubble" style="font-size:15px;line-height:1.6">${sk.em} ${rb(sk.name)}：${rb(sk.how)}</div>
+      <button class="btn primary" id="go" style="min-width:220px">この なかまと しゅっぱつ！</button>
     </div></div>`;
     bindCommon($app);
     document.getElementById("bk").addEventListener("click", () => { SFX.tap(); go("newGrade", { slot:a.slot }); });
-    $app.querySelectorAll("[data-h]").forEach(b => b.addEventListener("click", () => { SFX.tap(); hero = b.dataset.h; if (!picked) color = DATA.heroes[hero].color; draw(); }));
-    $app.querySelectorAll("[data-c]").forEach(b => b.addEventListener("click", () => { SFX.tap(); color = b.dataset.c; picked = true; draw(); }));
-    document.getElementById("go").addEventListener("click", () => { SFX.ok(); S.players[a.slot] = newPlayer(a.grade, hero, color); S.cur = a.slot; save(); go("home"); });
+    $app.querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => { SFX.tap(); pick = b.dataset.p; draw(); }));
+    document.getElementById("go").addEventListener("click", () => { SFX.ok(); S.players[a.slot] = newPlayer(a.grade, pick); S.cur = a.slot; save(); go("home"); });
   };
   draw();
 }
@@ -480,7 +403,7 @@ function greeting(p){
   const t = today(); let s;
   if (!p.lastDay) s = "ようこそ、ぼうけんしゃ！ まずは 「たたかう」から ステージを えらぼう。";
   else if (p.lastDay !== t) s = "また 会えたね！ きょうも いっしょに ぼうけんしよう。";
-  else s = ["まちがえても だいじょうぶ。ヒントを 出すよ。", "2問 つづけて 正かいすると コンボ こうげき！", "むずかしい 問題に 正かいすると {必殺技|ひっさつわざ}が 出るよ。", "考えて いると 💡まほうの光が たまって、4択や 2択に できるよ。", "ハートを へらさずに クリアすると ★3つ！", "なかまに なった モンスターは「なかま」で 見られるよ。"][Math.floor(Math.random()*6)];
+  else s = ["まちがえても だいじょうぶ。ヒントを 出すよ。", "2問 つづけて 正かいすると コンボ こうげき！", "むずかしい 問題に 正かいすると {必殺技|ひっさつわざ}が 出るよ。", "考えて いると 💡まほうの光が たまって、4択や 2択に できるよ。", "ハートを へらさずに クリアすると ★3つ！", "なかまに なった モンスターは「なかま」で いっしょに たたかう あいてに えらべるよ。"][Math.floor(Math.random()*6)];
   p.lastDay = t; save(); return s;
 }
 function renderHome(){
@@ -491,8 +414,8 @@ function renderHome(){
     <div class="bar"><button class="btn icon" data-act="slots" aria-label="ぼうけんしゃを かえる">👥</button><div class="r">${soundBtn()}<button class="btn icon gear" id="gear" aria-label="おうちの人メニュー（ながおし）">⚙️</button></div></div>
     <div class="center"><div class="main">
       <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
-        ${heroHTML(p, Math.min(26, Math.max(18, Math.min(innerWidth, innerHeight) / 22)))}
-        <div class="who" style="font-size:21px;font-weight:bold">ぼうけんしゃ ${S.cur+1}：${rb(evoName(p.hero, evoOf(lv)))} Lv ${lv}</div>
+        ${partnerHTML(p, Math.min(26, Math.max(18, Math.min(innerWidth, innerHeight) / 22)))}
+        <div class="who" style="font-size:21px;font-weight:bold">ぼうけんしゃ ${S.cur+1}：<span class="nw">${esc(partnerName(p))}</span> <span class="nw">Lv ${lv}</span></div>
         <div class="expbar"><i style="width:${Math.round((p.exp-lo)/(hi-lo)*100)}%"></i></div>
         <div style="font-size:15px;color:var(--sub)">つぎの レベルまで あと ${hi - p.exp}</div>
       </div>
@@ -538,18 +461,17 @@ function renderSelect(){
 //   form いまの 形（n 入力／c4 4択／c2 2択）、perm 選択肢の ならび、off 消えた 選択肢、help たまった まほうの光（秒）、
 //   reveal せんしの 見ぬく、shield まほうの たて、skill のこりの とくぎ、hearts ハート、lost へった ハートの 合計、rests ひとやすみの 回数
 let ST = null, B = null, busy = false, rand = Math.random;
-// 答えの はんてい（4択：選んだ 文字が 答えと 同じ／入力：数として 等しい。0.30 と 0.3 は 同じ）
+// 答えの はんてい（4択：選んだ 文字が 答えと 同じ／かなタイル：カタカナも ひらがなに そろえて 完全一致）
+const toHira = x => String(x).replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
 function judge(q, input){
   if (q.t === "c") return input === q.a;
-  const s = String(input).trim();
-  if (!/^\d*\.?\d*$/.test(s) || !/\d/.test(s)) return false;
-  return Number(s) === Number(q.a);
+  return toHira(String(input).trim()) === q.a;
 }
 const skillMax = p => { const lv = levelOf(p.exp); return lv >= 10 ? 4 : lv >= 5 ? 3 : 2; };
-const helpWait = (p, q) => DATA.helpWait[q.grade] * DATA.heroes[p.hero].wait;
+const helpWait = (p, q) => DATA.helpWait[q.grade] * skillOf(p).wait;
 const blockChance = p => Math.min(0.3, Math.max(0, (defOf(p) - 10) * 0.02));   // ぼうぎょ力で ときどき 反撃を ふせぐ
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function startForm(p, q){ return q.t === "n" && (DATA.heroes[p.hero].start === "n" || p.forceInput) ? "n" : "c4"; }
+function startForm(p, q){ return q.t === "n" && (skillOf(p).start === "n" || p.forceInput) ? "n" : "c4"; }
 // 問題を 出す ときの じゅんび（形・選択肢の ならび・まほうの光を リセット）
 function setupQ(){
   const p = me(), q = curQ();
@@ -564,12 +486,12 @@ function renderBattle(stageId){
     setupQ(); save();
   }
   busy = false;
-  const h = DATA.heroes[p.hero];
+  const h = { skill: skillOf(p) };
   $app.innerHTML = `<div class="screen battle">
     <div class="topbar">${back("select")}<div class="title">${rb(ST.unit)}<div class="dots" id="dots"></div></div>${soundBtn()}</div>
     <div class="bt" id="bt">
       <div class="scene" id="scene">
-        <div class="me-side">${heroHTML(p, 14)}<div class="hearts" id="hearts"></div></div>
+        <div class="me-side">${partnerHTML(p, 14)}<div class="hearts" id="hearts"></div></div>
         <div class="tools">
           <button class="btn tool" id="skill" aria-label="とくぎ：${esc(h.skill.name)}"><span class="ti">${h.skill.em}</span><span class="tl" id="skilln"></span></button>
           <button class="btn tool help" id="help" aria-label="まほうの光"><span class="ti">💡</span><span class="tl" id="helpl"></span><i class="fill" id="helpf"></i></button>
@@ -609,8 +531,8 @@ function drawTools(){
   hb.classList.toggle("ready", !!nx && pct >= 1);
 }
 function skillUsable(p, q){
-  if (p.hero === "warrior") return B.form === "n" ? !B.reveal : liveChoices().length > 2;
-  if (p.hero === "mage") return !B.shield;
+  if (SKILL_ID(p) === "minuku") return B.form === "n" ? !B.reveal : liveChoices().length > 2;
+  if (SKILL_ID(p) === "tate") return !B.shield;
   return B.form !== "c2";
 }
 const liveChoices = () => { let idx = B.perm.filter(k => !B.off.includes(k));
@@ -629,13 +551,13 @@ function useHelp(){
   SFX.up(); setForm(nx, nx === "c4" ? "💡 まほうの光で 4択に なったよ！" : "💡 まほうの光で 2択に なったよ！");
 }
 function useSkill(){
-  const p = me(), q = curQ(), h = DATA.heroes[p.hero];
+  const p = me(), q = curQ(), h = { skill: skillOf(p) };
   if (busy || B.skill <= 0 || !skillUsable(p, q)) return;
   B.skill--; SFX.up();
-  if (p.hero === "warrior") {
+  if (SKILL_ID(p) === "minuku") {
     if (B.form === "n") { B.reveal = true; save(); drawDisp(); drawStatus(); say(`${h.skill.em} ${h.skill.name}！ 答えは「${revealOf(q)}」の 形だよ。`, "hint"); }
     else { const live = liveChoices(), k = live.find(k => q.ch[k] !== q.a && B.ng.includes(q.ch[k])) ?? live.find(k => q.ch[k] !== q.a); B.off.push(k); save(); showQ(`${h.skill.em} ${h.skill.name}！ まちがいを 1つ けしたよ。`); }
-  } else if (p.hero === "mage") { B.shield = true; save(); drawStatus(); say(`${h.skill.em} ${h.skill.name}！ つぎの 反撃を ふせぐよ。`, "ok"); }
+  } else if (SKILL_ID(p) === "tate") { B.shield = true; save(); drawStatus(); say(`${h.skill.em} ${h.skill.name}！ つぎの 反撃を ふせぐよ。`, "ok"); }
   else setForm("c2", `${h.skill.em} ${h.skill.name}！ 答えを 2択に しぼったよ。`);
 }
 const revealOf = q => q.a[0] + q.a.slice(1).replace(/\d/g, "□");   // 例：496 → 4□□、3.22 → 3.□□
@@ -765,11 +687,11 @@ function attack(p, special, combo, done){
   busy = true; drawTools();
   const scene = document.getElementById("scene"), mon = document.getElementById("mon");
   const hr = scene.querySelector(".hero").getBoundingClientRect(), mr = mon.querySelector(".me").getBoundingClientRect();
-  const fx = document.createElement("div"); fx.className = "fx"; fx.textContent = special ? "🌟" : SHOT[p.hero];
+  const fx = document.createElement("div"); fx.className = "fx"; fx.textContent = special ? "🌟" : skillOf(p).shot;
   fx.style.left = (hr.right - 30) + "px"; fx.style.top = (hr.top + hr.height/2 - 22) + "px"; document.body.appendChild(fx);
-  if (special || combo) { const b = document.createElement("div"); b.className = "banner"; b.textContent = special ? SPECIAL[p.hero] : `${B.combo}コンボ！`; scene.appendChild(b); setTimeout(() => b.remove(), 1100); }
+  if (special || combo) { const b = document.createElement("div"); b.className = "banner"; b.textContent = special ? skillOf(p).special : `${B.combo}コンボ！`; scene.appendChild(b); setTimeout(() => b.remove(), 1100); }
   requestAnimationFrame(() => requestAnimationFrame(() => { fx.style.left = (mr.left + mr.width/2 - 22) + "px"; fx.style.top = (mr.top + mr.height/2 - 22) + "px"; fx.style.transform = "scale(1.4)"; }));
-  const strong = p.hero === "archer";   // ゆみつかいは コンボ・必殺技が 強い
+  const strong = SKILL_ID(p) === "shibori";   // しぼりこみの なかまは コンボ・必殺技が 強い
   setTimeout(() => {
     fx.remove(); SFX.hit();
     mon.classList.remove("shake"); void mon.offsetWidth; mon.classList.add("shake");
@@ -794,8 +716,8 @@ function clearStage(){
   const mon = document.getElementById("mon"); if (mon) mon.classList.add("free");
   SFX.clear();
   const st0 = evoOf(lv0), st1 = evoOf(lv1);
-  const lvUp = () => { if (lv1 > lv0) { SFX.up(); showOverlay(`<div style="display:flex;justify-content:center">${heroHTML(p, 22)}</div><h2>レベルアップ！ Lv ${lv1}</h2><p>こうげき ${atkOf(p)}・ぼうぎょ ${defOf(p)} に なった！</p>${skillMax(p) > 2 ? `<p>とくぎは 1バトル ${skillMax(p)}回 つかえるよ。</p>` : ""}`, [["やったね！","primary",() => go("select")]]); } else go("select"); };
-  const afterLv = () => st1 > st0 ? (SFX.clear(), showOverlay(`<div style="display:flex;justify-content:center;align-items:center;gap:6px">${heroHTML(p, 13, st0)}<span style="font-size:30px">➡️</span>${heroHTML(p, 22, st1, "evo")}</div><h2>✨ しんか！ ✨</h2><p>${rb(evoName(p.hero, st0))}は<br><b style="font-size:24px">${rb(evoName(p.hero, st1))}</b> に しんかした！</p>`, [["すごい！","primary",lvUp]])) : lvUp();
+  const lvUp = () => { if (lv1 > lv0) { SFX.up(); showOverlay(`<div style="display:flex;justify-content:center">${partnerHTML(p, 22)}</div><h2>レベルアップ！ Lv ${lv1}</h2><p>こうげき ${atkOf(p)}・ぼうぎょ ${defOf(p)} に なった！</p>${skillMax(p) > 2 ? `<p>とくぎは 1バトル ${skillMax(p)}回 つかえるよ。</p>` : ""}`, [["やったね！","primary",() => go("select")]]); } else go("select"); };
+  const afterLv = () => st1 > st0 ? (SFX.clear(), showOverlay(`<div style="display:flex;justify-content:center;align-items:center;gap:6px">${partnerHTML(p, 13, st0)}<span style="font-size:30px">➡️</span>${partnerHTML(p, 22, st1, "evo")}</div><h2>✨ しんか！ ✨</h2><p>${esc(partnerName(p, st0))}は<br><b style="font-size:24px">${esc(partnerName(p, st1))}</b> に しんかした！</p>`, [["すごい！","primary",lvUp]])) : lvUp();
   showOverlay(`<div class="big">${ST.monster.em}💖</div><h2>まほうが とけた！</h2><div class="stars">${starHTML(st)}</div><p>${esc(ST.monster.name)}に かかっていた まほうが とけて、${first ? "なかまに なったよ！" : "また いっしょに あそんで くれたよ！"}</p>`
     + `<p>✨ けいけんち +${got.exp}　🪙 コイン +${got.coins}<br><span style="font-size:15px;color:var(--sub)">（★ボーナス 🪙+${bonus}${newBest && !first ? "・★の 記録を こうしん！" : ""}）</span></p>${st < 3 ? `<p style="font-size:15px;color:var(--sub)">ハートを へらさずに クリアすると ★3つ！</p>` : ""}`,
     [["つぎへ", "primary", afterLv]]);
@@ -826,17 +748,22 @@ addEventListener("resize", () => { if (screen === "battle") { layoutBattle(); fi
 // ---------- なかま（モンスター図鑑） ----------
 function renderFriends(){
   const p = me(); if (!p) return go("slots");
-  let html = "";
+  const fp = p.firstPartner;
+  let html = `<h2 class="grade-h">⭐ さいしょの なかま</h2><div class="zk"><button class="zk-card ${p.partner === fp ? "sel" : ""}" data-m="${fp}"><span class="em">${MONSTERS[fp].em}</span><span>${esc(MONSTERS[fp].name)}</span></button></div>`;
   for (const g of [3,4,5,6]) {
     html += `<h2 class="grade-h">${DATA.areas[g].em} ${rb(DATA.areas[g].name)}</h2><div class="zk">`;
     for (const st of DATA.stages.filter(s => s.grade === g))
-      html += p.friends[st.id] ? `<button class="zk-card" data-f="${st.id}"><span class="em">${st.monster.em}</span><span>${esc(st.monster.name)}</span></button>` : `<div class="zk-card unk"><span class="em">？</span><span>？？？</span></div>`;
+      html += p.friends[st.id] ? `<button class="zk-card ${p.partner === st.monsterId ? "sel" : ""}" data-f="${st.id}"><span class="em">${st.monster.em}</span><span>${esc(st.monster.name)}</span></button>` : `<div class="zk-card unk"><span class="em">？</span><span>？？？</span></div>`;
     html += `</div>`;
   }
   $app.innerHTML = `<div class="screen"><div class="topbar">${back("home")}<div class="title">🤝 なかま ${Object.keys(p.friends).length}/${DATA.stages.length}</div>${soundBtn()}</div><div class="scroll">${html}</div></div>`;
   bindCommon($app);
+  const intro = (id, text) => { const m = MONSTERS[id], sk = DATA.skills[m.skill], now = p.partner === id;
+    showOverlay(`<div style="display:flex;justify-content:center">${monHTML(id, 20)}</div><h2>${esc(m.name)}</h2><p>${text}</p><p>とくぎ：${sk.em} ${rb(sk.name)}（${rb(sk.how)}）</p>${now ? "<p>いま いっしょに たたかって いるよ！</p>" : ""}`,
+      now ? [["とじる","primary",null]] : [["いっしょに たたかう","primary",() => { p.partner = id; save(); toast(`${m.name}と いっしょに たたかうよ！`); renderFriends(); }, "partner"], ["とじる","",null]]); };
   $app.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => { SFX.tap(); const st = stageOf(b.dataset.f);
-    showOverlay(`<div class="big">${st.monster.em}</div><h2>${esc(st.monster.name)}</h2><p>${rb(DATA.areas[st.grade].name)}で 「${rb(st.unit)}」の まほうに かかっていた。いまは なかま！</p>`, [["とじる","primary",null]]); }));
+    intro(st.monsterId, `${rb(DATA.areas[st.grade].name)}で 「${rb(st.unit)}」の まほうに かかっていた。いまは なかま！`); }));
+  $app.querySelectorAll("[data-m]").forEach(b => b.addEventListener("click", () => { SFX.tap(); intro(b.dataset.m, "さいしょから いっしょに いる なかま。"); }));
 }
 
 // ---------- つよさ・学習記録 ----------
@@ -851,11 +778,11 @@ function renderStatus(){
   const p = me(); if (!p) return go("slots");
   const lv = levelOf(p.exp);
   $app.innerHTML = `<div class="screen"><div class="topbar">${back("home")}<div class="title">💪 つよさ</div>${soundBtn()}</div><div class="scroll">
-    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center;margin:8px 0">${heroHTML(p, 20)}
-      <div class="stats" style="justify-content:flex-start"><span class="chip">${rb(evoName(p.hero, evoOf(lv)))} Lv ${lv}</span><span class="chip">⚔️ こうげき ${atkOf(p)}</span><span class="chip">🛡️ ぼうぎょ ${defOf(p)}</span><span class="chip">✨ けいけんち ${p.exp}</span><span class="chip">🪙 コイン ${p.coins}</span><span class="chip">${DATA.heroes[p.hero].skill.em} ${rb(DATA.heroes[p.hero].skill.name)} ${skillMax(p)}回</span></div></div>
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center;margin:8px 0">${partnerHTML(p, 20)}
+      <div class="stats" style="justify-content:flex-start"><span class="chip">${esc(partnerName(p))} Lv ${lv}</span><span class="chip">⚔️ こうげき ${atkOf(p)}</span><span class="chip">🛡️ ぼうぎょ ${defOf(p)}</span><span class="chip">✨ けいけんち ${p.exp}</span><span class="chip">🪙 コイン ${p.coins}</span><span class="chip">${skillOf(p).em} ${rb(skillOf(p).name)} ${skillMax(p)}回</span></div></div>
     <h2 class="grade-h">📖 しんかずかん</h2>
-    <div class="zukan">${DATA.evoLv.map((l, i) => { const st = i + 1, got = evoOf(lv) >= st; return `<div class="z ${evoOf(lv) === st ? "now" : ""}">${heroHTML(p, Math.min(16, Math.max(10, innerWidth / 40)), st, got ? "" : "locked")}<span>${got ? rb(evoName(p.hero, st)) : "？？？"}</span><small>Lv ${l}〜</small></div>`; }).join("")}</div>
-    <p style="text-align:center;font-size:14px;color:var(--sub);margin:0 0 8px">レベルが 上がると すがたが かわるよ（つよさは レベルで 上がる）</p>
+    <div class="zukan">${DATA.evoLv.map((l, i) => { const st = i + 1, got = evoOf(lv) >= st; return `<div class="z ${evoOf(lv) === st ? "now" : ""}">${partnerHTML(p, Math.min(16, Math.max(10, innerWidth / 40)), st, got ? "" : "locked")}<span>${got ? esc(DATA.evoStage[st - 1]) : "？？？"}</span><small>Lv ${l}〜</small></div>`; }).join("")}</div>
+    <p style="text-align:center;font-size:14px;color:var(--sub);margin:0 0 8px">レベルが 上がると かざりと よび名が かわるよ（どの なかまでも 同じ。つよさは レベルで 上がる）</p>
     <h2 class="grade-h">📒 1回目で 正かいした わりあい</h2>
     <table class="rec">${unitRows(p, [p.grade, ...[3,4,5].filter(g => g < p.grade)])}</table>
   </div></div>`;
@@ -866,7 +793,7 @@ function renderStatus(){
 function showOverlay(inner, buttons){
   closeOverlay();
   const ov = document.createElement("div"); ov.className = "ov";
-  ov.innerHTML = `<div class="box">${inner}<div class="row">${buttons.map((b,i)=>`<button class="btn ${b[1]}" data-b="${i}">${b[0]}</button>`).join("")}</div></div>`;
+  ov.innerHTML = `<div class="box">${inner}<div class="row">${buttons.map((b,i)=>`<button class="btn ${b[1]}" data-b="${i}" ${b[3] ? `id="${b[3]}"` : ""}>${b[0]}</button>`).join("")}</div></div>`;
   ov.querySelectorAll("[data-b]").forEach(el => el.addEventListener("click", () => { SFX.tap(); const f = buttons[+el.dataset.b][2]; closeOverlay(); if (f) f(); }));
   document.body.appendChild(ov);
   return ov;
@@ -906,7 +833,7 @@ go("title");
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
-window.__kanji = { get S(){ return S; }, get B(){ return B; }, get ST(){ return ST; }, get busy(){ return busy; }, curQ: () => B && curQ(), judge, QS, levelOf, go, heroHTML, evoOf,
+window.__kanji = { get S(){ return S; }, get B(){ return B; }, get ST(){ return ST; }, get busy(){ return busy; }, curQ: () => B && curQ(), judge, QS, levelOf, go, monHTML, evoOf, canUse, partnerName,
   setRand(f){ rand = f; }, addHelp(sec){ if (B) { B.help += sec; drawTools(); } }, rewardOf, starsOf, liveChoices: () => B && liveChoices() };   // テスト用
 })();
 </script>

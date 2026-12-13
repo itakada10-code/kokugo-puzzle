@@ -35,7 +35,7 @@ const cur = page => page.evaluate(() => { const K = window.__kanji, q = K.curQ()
 const player = page => page.evaluate(() => { const S = window.__kanji.S; return JSON.parse(JSON.stringify(S.players[S.cur])); });
 async function waitIdle(page) { for (let i = 0; i < 40; i++) { if (!(await page.evaluate(() => window.__kanji.busy))) return; await page.waitForTimeout(60); } }
 // クリアの あとの まど（しんか → レベルアップ）を ぜんぶ とじる。しんかの まどの 文を かえす
-async function closeAfterClear(page, useTap) { const seen = []; for (let i = 0; i < 4 && await page.locator('.ov').count(); i++) { const t = await page.locator('.ov').innerText(); if (t.includes('しんか！')) seen.push(t); useTap ? await tap(page, '.ov .btn') : await page.locator('.ov .btn').first().click(); await page.waitForTimeout(80); } return seen; }
+async function closeAfterClear(page, useTap, evoShot) { const seen = []; for (let i = 0; i < 4 && await page.locator('.ov').count(); i++) { const t = await page.locator('.ov').innerText(); if (t.includes('しんか！')) { seen.push(t); if (evoShot && seen.length === 1) await page.waitForTimeout(1300), await page.screenshot({ path: evoShot }); } useTap ? await tap(page, '.ov .btn') : await page.locator('.ov .btn').first().click(); await page.waitForTimeout(80); } return seen; }
 // かなタイルで 入力して「けってい」
 async function typeAns(page, s, useTap) {
   for (const ch of s) { const sel = `[data-t="${ch}"]`; useTap ? await tap(page, sel) : await page.locator(sel).click(); }
@@ -243,7 +243,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     for (const c of 'ょういん') await tap(page, `[data-t="${c}"]`); await tap(page, '[data-k="go"]'); await waitIdle(page);
     ok(await page.locator('.ov:has-text("まほうが とけた")').count() === 1 && (await page.locator('.ov').innerText()).includes('なかまに なった'), '5問 ぜんぶ 正かいで「まほうが とけて なかまに なった」');
     ok((await page.locator('.ov .stars').innerText()) === '★☆☆', 'ひとやすみ した ときは ★1つ');
-    await page.screenshot({ path: `${SHOTS}/13_clear.png` });
+    await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/13_clear.png` });
     await closeAfterClear(page, true);
     pp = await player(page);
     ok(pp.cleared['g3-yomi'] && pp.friends['g3-yomi'] && !pp.battles['g3-yomi'], 'クリアと なかまが 記録される');
@@ -326,7 +326,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
       }
       const cleared = await page.locator('.ov:has-text("まほうが とけた")').count() === 1;
       ok(cleared && n === 5, `${sid}：5問 正かいで クリア`);
-      evos.push(...await closeAfterClear(page, false)); lvs.push(await page.evaluate(() => window.__kanji.levelOf(window.__kanji.S.players[1].exp)));
+      evos.push(...await closeAfterClear(page, false, `${SHOTS}/18_evolve.png`)); lvs.push(await page.evaluate(() => window.__kanji.levelOf(window.__kanji.S.players[1].exp)));
     }
     {
       const wantN = await page.evaluate(lvs => { const e = l => window.__kanji.evoOf(l); return lvs.filter((l, i) => e(l) > e(i ? lvs[i - 1] : 1)).length; }, lvs);
@@ -413,6 +413,91 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     const p2 = await page.evaluate(() => JSON.parse(JSON.stringify(window.__kanji.S.players[1])));
     ok(Object.keys(pp.friends).length === 0 && pp.grade === 4 && Object.keys(p2.friends).length === 24 && p2.grade === 4, 'ぼうけんしゃ2 と 3 の データは まざらない（3は 4年・なかま 0ひき）');
     await phone.close();
+  }
+
+  // ===== いろいろな 画面サイズ（いちばん 長い 問題で しらべる） =====
+  if (want('表示')) {
+    const sizes = [
+      ['iPhone SE3 縦', devices['iPhone SE (3rd gen)']], ['iPhone SE3 横', devices['iPhone SE (3rd gen) landscape']],
+      ['iPhone 15 縦', devices['iPhone 15']], ['iPhone 15 横', devices['iPhone 15 landscape']],
+      ['Galaxy S24 縦', devices['Galaxy S24']], ['Galaxy S24 横', devices['Galaxy S24 landscape']],
+      ['iPad 縦', devices['iPad (gen 7)']], ['iPad 横', devices['iPad (gen 7) landscape']],
+      ['Galaxy Tab S9 縦', devices['Galaxy Tab S9']], ['Galaxy Tab S9 横', devices['Galaxy Tab S9 landscape']],
+    ];
+    for (const [name, dev] of sizes) {
+      console.log(`\n[表示] ${name}（${dev.viewport.width}×${dev.viewport.height}）`);
+      const ctx = await browser.newContext({ ...dev, serviceWorkers: 'block' });
+      const p = await ctx.newPage(); watch(p);
+      await p.goto(base); await p.waitForTimeout(200);
+      const slug = name.replace(/\s/g, '_');
+      await p.locator('[data-act="slots"]').click(); await p.locator('[data-slot="0"]').click(); await p.locator('[data-g="6"]').click();
+      await p.screenshot({ path: `${SHOTS}/size_${slug}_partner.png` });
+      const pickOut = await p.evaluate(() => [...document.querySelectorAll('[data-p], #go')].filter(el => { const r = el.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1; }).length);
+      ok(pickOut === 0, 'なかまえらびの カードが 横に はみ出さない');
+      await p.locator('[data-p="fumineko"]').click(); await p.locator('#go').click();
+      await p.screenshot({ path: `${SHOTS}/size_${slug}_home.png` });
+      const homeOut = await p.evaluate(() => [...document.querySelectorAll('.btn')].filter(el => { const r = el.getBoundingClientRect(); return r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1; }).length);
+      ok(homeOut === 0, 'ホームの ボタンが 画面に おさまる');
+      // 問題文が いちばん 長い 読み問題・選択肢が いちばん 長い 4択・答えが いちばん 長い 読み問題（ぎゅうにゅう）
+      const longest = await p.evaluate(() => { const qs = Object.values(window.__kanji.QS); const L = s => s.replace(/\{([^|]+)\|[^}]+\}/g, '$1').length;
+        const k = qs.filter(q => q.t === 'k').sort((a, b) => L(b.q) - L(a.q))[0], c = qs.filter(q => q.t === 'c').sort((a, b) => (L(b.q) + b.ch.reduce((s, x) => s + L(x), 0)) - (L(a.q) + a.ch.reduce((s, x) => s + L(x), 0)))[0];
+        const g = qs.find(q => q.a === 'ぎゅうにゅう');
+        return [['読み・長い 問題', k.id], ['4択・長い 選択肢', c.id], ['読み・長い 答え', g.id]]; });
+      for (const [kind, qid] of longest) {
+        await p.evaluate(id => { const K = window.__kanji, S = K.S, P = S.players[S.cur], Q = K.QS[id], st = Q.stage;
+          P.battles[st] = { order: [id], i: 0, tries: 0, ng: [], solved: [], combo: 0, exp: 0, coins: 0, lv0: 1, input: '', hearts: 3, lost: 0, rests: 0, shield: false, skill: 2, form: Q.t === 'k' ? 'k' : 'c4', perm: [0, 1, 2, 3], off: [], help: 0, reveal: false, tiles: Q.t === 'k' ? K.tilesOf(Q) : null };
+          K.go('battle', st); }, qid);
+        await p.waitForTimeout(250);
+        const q0 = await cur(p);
+        if (q0.t === 'k' && kind.includes('答え')) { for (const c of q0.a) await p.locator(`[data-t="${c}"]`).click(); }
+        const m = await p.evaluate(() => {
+          const vw = innerWidth, vh = innerHeight, out = [];
+          const els = [...document.querySelectorAll('.qcard, #say, .scene, .choices .btn, .pad .btn, .disp, .topbar .btn, .tool, #ton')];
+          for (const el of els) { const r = el.getBoundingClientRect(); if (r.left < -1 || r.top < -1 || r.right > vw + 1 || r.bottom > vh + 1) out.push(el.className || el.id); }
+          const small = [...document.querySelectorAll('.choices .btn, .pad .btn, .topbar .btn, .tool, #ton')].map(b => b.getBoundingClientRect()).map(r => Math.round(Math.min(r.width, r.height)));
+          const box = s => document.querySelector(s) && document.querySelector(s).getBoundingClientRect();
+          const inter = (x, y) => x && y && !(x.right <= y.left || y.right <= x.left || x.bottom <= y.top || y.bottom <= x.top);
+          const parts = ['.scene', '.qcard', '#say', '#ans'].map(box);
+          let overlap = false; for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (inter(parts[i], parts[j])) overlap = true;
+          const d = document.getElementById('disp'), dispFit = !d || d.scrollWidth <= d.clientWidth + 1;
+          const btnFit = [...document.querySelectorAll('.choices .btn')].every(b => b.scrollWidth <= b.clientWidth + 1 && b.scrollHeight <= b.clientHeight + 1);
+          const sc = box('.scene'), spill = [...document.querySelectorAll('.scene .gauge, .scene .me, .scene .tools, .scene .me-side, .scene .gname')].filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.left < sc.left - 1 || r.right > sc.right + 1 || r.top < sc.top - 1 || r.bottom > sc.bottom + 1); }).map(e => e.className || e.id);
+          return { out, min: Math.min(...small), overlap, dispFit, btnFit, spill, qf: getComputedStyle(document.getElementById('bt')).getPropertyValue('--qf') };
+        });
+        ok(m.out.length === 0, `${kind}（${qid}）：画面の 外に はみ出さない${m.out.length ? '：' + [...new Set(m.out)].join(',') : ''}`);
+        ok(m.min >= 64, `${kind}：ボタン・タイルが 64px 以上（いちばん 小さい ${m.min}px、問題の 文字 ${m.qf.trim()}）`);
+        ok(!m.overlap && m.spill.length === 0, `${kind}：場面・問題・ふきだし・答えが 重ならない（モンスターの ゲージも 場面の 中）${m.spill.length ? '：' + m.spill.join(',') : ''}`);
+        ok(m.dispFit && m.btnFit, `${kind}：入れた かな・選択肢の 文字が わくから はみ出さない`);
+        await p.screenshot({ path: `${SHOTS}/size_${slug}_${qid}.png` });
+        if (kind.includes('答え')) continue;
+        // まちがえて ヒント（2行）が 出ても はみ出さない
+        const q = await cur(p); await wrong(p, q, Object.keys(q.w)[0], false);
+        const out2 = await p.evaluate(() => [...document.querySelectorAll('.qcard, #say, .choices .btn, .pad .btn, .disp')].filter(el => { const r = el.getBoundingClientRect(); return r.bottom > innerHeight + 1 || r.right > innerWidth + 1; }).map(e => e.className || e.id));
+        ok(out2.length === 0 && (await sayText(p)).includes('ヒント'), `${kind}：ヒントが 出ても はみ出さない${out2.length ? '：' + out2.join(',') : ''}`);
+        if (q.t === 'k') {   // まほうの光で 4択に した ときも（「かなで こたえる」ボタンつき）
+          await p.evaluate(() => window.__kanji.addHelp(999)); await p.locator('#help').click(); await p.waitForTimeout(150);
+          const m3 = await p.evaluate(() => { const out = [...document.querySelectorAll('.qcard, #say, .choices .btn, #ton, .tool')].filter(el => { const r = el.getBoundingClientRect(); return r.bottom > innerHeight + 1 || r.right > innerWidth + 1; }).map(e => e.className || e.id);
+            const mn = Math.min(...[...document.querySelectorAll('.choices .btn, #ton, .tool')].map(b => { const r = b.getBoundingClientRect(); return Math.round(Math.min(r.width, r.height)); })); return { out, mn }; });
+          ok(m3.out.length === 0 && m3.mn >= 64, `かな → 4択に した 画面も はみ出さず 64px 以上（${m3.mn}px）${m3.out.length ? '：' + m3.out.join(',') : ''}`);
+          await p.screenshot({ path: `${SHOTS}/size_${slug}_to_choice.png` });
+        }
+      }
+      await ctx.close();
+    }
+  }
+
+  // ===== オフライン =====
+  if (want('オフライン')) {
+    console.log('\n[オフライン]');
+    const ctxSW = await browser.newContext({ ...devices['iPhone 15'] });
+    const pSW = await ctxSW.newPage();
+    await pSW.goto(base);
+    await pSW.evaluate(() => navigator.serviceWorker.ready);
+    await pSW.reload(); await pSW.waitForTimeout(500);
+    await ctxSW.setOffline(true);
+    await pSW.reload(); await pSW.waitForTimeout(500);
+    ok(await pSW.locator('[data-act="slots"]').count() === 1 && await pSW.evaluate(() => typeof STAGES === 'object' && STAGES.length === 24 && typeof MONSTERS === 'object' && typeof GAME === 'object' && typeof KANJI === 'object'), '一度 開いたあとは、電波が なくても 開ける（問題・なかま・漢字の データも）');
+    await ctxSW.close();
   }
 
   // ===== まとめ =====

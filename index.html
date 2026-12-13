@@ -30,8 +30,6 @@ body{position:fixed;inset:0;overflow:hidden}
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background:radial-gradient(circle at 20% 0%,#fff 0,transparent 55%),var(--bg)}
 ruby rt{font-size:.5em;font-weight:normal}
-.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.86em;line-height:1.15;margin:0 .12em}
-.fr>span:first-child{border-bottom:2px solid currentColor;padding:0 .18em}
 button{font-family:inherit;color:inherit}
 .btn{min-height:64px;min-width:64px;border:0;border-radius:20px;font-size:22px;font-weight:bold;background:var(--card);
   box-shadow:0 5px 0 rgba(40,60,100,.18);padding:0 22px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.3}
@@ -148,13 +146,13 @@ h2{margin:.3em 0}
 .choices.long .btn{font-size:17px;justify-content:flex-start;text-align:left}
 .choices .btn.ng{background:#e9ecf3;opacity:.55}
 .choices .btn.good{background:#d4f5c8}
-.disp{height:56px;background:#fff;border-radius:14px;border:3px solid #b9c7e6;display:flex;align-items:center;justify-content:flex-end;padding:0 14px;font-size:30px;font-weight:bold;gap:8px}
-.disp .u{font-size:20px;color:var(--sub)}
+.disp{height:56px;background:#fff;border-radius:14px;border:3px solid #b9c7e6;display:flex;align-items:center;justify-content:center;padding:0 14px;font-size:30px;font-weight:bold;gap:8px}
 .disp .cur{display:inline-block;width:3px;height:32px;background:var(--accent);animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
-.pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.pad .btn{padding:0;font-size:26px;min-width:0;border-radius:14px}
-.pad .go{grid-column:span 3;background:var(--accent);color:#fff;font-size:22px}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pad .btn{padding:0;font-size:28px;min-width:0;min-height:64px;border-radius:14px}
+.pad .go{grid-column:span 2;background:var(--accent);color:#fff;font-size:22px}
+.tg{color:#c2410c;background:#fff3d6;border-radius:6px;padding:0 4px;font-weight:bold}
 .pad .del{font-size:20px}
 .fx{position:fixed;z-index:30;pointer-events:none;font-size:44px;transition:left .45s ease-in,top .45s ease-in,transform .45s}
 .dmg{position:absolute;top:-6px;left:50%;transform:translateX(-50%);font-size:24px;font-weight:900;color:#e8590c;text-shadow:0 2px 0 #fff;animation:up 1s forwards;pointer-events:none;white-space:nowrap}
@@ -265,10 +263,10 @@ const LOG_MAX = 3000;
 
 // ---------- 文字 ----------
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-// {漢字|よみ} → ルビ、[分子/分母] → たての 分数
+// {漢字|よみ} → ルビ、【ことば】 → 問われて いる ことばを 強調
 const rb = s => esc(s).replace(/\{([^|{}]+)\|([^{}]+)\}/g, "<ruby>$1<rt>$2</rt></ruby>")
-  .replace(/\[([^\[\]\/]+)\/([^\[\]]+)\]/g, '<span class="fr"><span>$1</span><span>$2</span></span>').replace(/\n/g, "<br>");
-const ansHTML = (q, a) => rb(a) + (q.u ? `<span style="font-size:.8em"> ${esc(q.u)}</span>` : "");
+  .replace(/【([^【】]+)】/g, '<b class="tg">$1</b>').replace(/\n/g, "<br>");
+const ansHTML = (q, a) => rb(a);
 
 // ---------- データ ----------
 const QS = {};                      // id → 問題（学年・単元・ステージ つき）
@@ -471,11 +469,21 @@ const skillMax = p => { const lv = levelOf(p.exp); return lv >= 10 ? 4 : lv >= 5
 const helpWait = (p, q) => DATA.helpWait[q.grade] * skillOf(p).wait;
 const blockChance = p => Math.min(0.3, Math.max(0, (defOf(p) - 10) * 0.02));   // ぼうぎょ力で ときどき 反撃を ふせぐ
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function startForm(p, q){ return q.t === "n" && (skillOf(p).start === "n" || p.forceInput) ? "n" : "c4"; }
+function startForm(p, q){ return q.t === "k" && (skillOf(p).start === "k" || p.forceInput) ? "k" : "c4"; }
+// かなタイル：答えの かな → よく ある まちがいの かな → ほかの 選択肢の かな の じゅんに 10枚まで。8枚に たりなければ あいうえお…で うめる
+const KANA_MAX = 8;
+function tilesOf(q){
+  const t = [];
+  const add = str => { for (const c of str) if (t.length < 10 && !t.includes(c)) t.push(c); };
+  add(q.a); for (const w of Object.keys(q.w || {})) add(w); for (const c of q.ch) add(c);
+  for (const c of "あいうえおかきくけこ") if (t.length < 8 && !t.includes(c)) t.push(c);
+  return shuffle(t);
+}
 // 問題を 出す ときの じゅんび（形・選択肢の ならび・まほうの光を リセット）
 function setupQ(){
   const p = me(), q = curQ();
   B.form = startForm(p, q); B.perm = shuffle([0,1,2,3]); B.off = []; B.ng = []; B.two = null; B.help = 0; B.reveal = false; B.tries = 0; B.input = "";
+  B.tiles = q.t === "k" ? tilesOf(q) : null;
 }
 function renderBattle(stageId){
   const p = me(); ST = stageOf(stageId);
@@ -519,7 +527,7 @@ function drawStatus(){
   drawTools();
 }
 // とくぎと まほうの光の ボタン
-function nextHelp(){ return B.form === "n" ? "c4" : B.form === "c4" ? "c2" : null; }
+function nextHelp(){ return B.form === "k" ? "c4" : B.form === "c4" ? "c2" : null; }
 function drawTools(){
   const p = me(), q = curQ(), sk = document.getElementById("skill"), hb = document.getElementById("help"); if (!sk || !q) return;
   document.getElementById("skilln").textContent = `のこり${B.skill}`;
@@ -531,7 +539,7 @@ function drawTools(){
   hb.classList.toggle("ready", !!nx && pct >= 1);
 }
 function skillUsable(p, q){
-  if (SKILL_ID(p) === "minuku") return B.form === "n" ? !B.reveal : liveChoices().length > 2;
+  if (SKILL_ID(p) === "minuku") return B.form === "k" ? !B.reveal : liveChoices().length > 2;
   if (SKILL_ID(p) === "tate") return !B.shield;
   return B.form !== "c2";
 }
@@ -555,27 +563,29 @@ function useSkill(){
   if (busy || B.skill <= 0 || !skillUsable(p, q)) return;
   B.skill--; SFX.up();
   if (SKILL_ID(p) === "minuku") {
-    if (B.form === "n") { B.reveal = true; save(); drawDisp(); drawStatus(); say(`${h.skill.em} ${h.skill.name}！ 答えは「${revealOf(q)}」の 形だよ。`, "hint"); }
+    if (B.form === "k") { B.reveal = true; save(); drawDisp(); drawStatus(); say(`${h.skill.em} ${h.skill.name}！ 答えは「${revealOf(q)}」の 形だよ。`, "hint"); }
     else { const live = liveChoices(), k = live.find(k => q.ch[k] !== q.a && B.ng.includes(q.ch[k])) ?? live.find(k => q.ch[k] !== q.a); B.off.push(k); save(); showQ(`${h.skill.em} ${h.skill.name}！ まちがいを 1つ けしたよ。`); }
   } else if (SKILL_ID(p) === "tate") { B.shield = true; save(); drawStatus(); say(`${h.skill.em} ${h.skill.name}！ つぎの 反撃を ふせぐよ。`, "ok"); }
   else setForm("c2", `${h.skill.em} ${h.skill.name}！ 答えを 2択に しぼったよ。`);
 }
-const revealOf = q => q.a[0] + q.a.slice(1).replace(/\d/g, "□");   // 例：496 → 4□□、3.22 → 3.□□
+const revealOf = q => q.a[0] + "□".repeat(q.a.length - 1);   // 例：びょういん → び□□□□
 function showQ(line){
   const q = curQ(); drawStatus();
   const retry = B.order.indexOf(q.id) !== B.i;   // 2回目（あとで もう一度 出た 問題）
-  const formName = { n:"", c4:"・4択", c2:"・2択" }[B.form];
+  const formName = { k:"", c4:"・4択", c2:"・2択" }[B.form];
   document.getElementById("qcard").innerHTML = `<span class="lvl">${rb(["","きそ","ひょうじゅん","おうよう ★ {必殺技|ひっさつわざ} チャンス","ボス"][q.d])}${retry ? "・もう一度 チャレンジ" : ""}${formName}</span>${rb(q.q)}`;
   const ans = document.getElementById("ans");
-  if (B.form !== "n") {
-    const plain = c => c.replace(/\{([^|]+)\|[^}]+\}/g, "$1").replace(/\[[^\]]+\]/g, "□");
+  if (B.form !== "k") {
+    const plain = c => c.replace(/\{([^|]+)\|[^}]+\}/g, "$1");
     const idx = liveChoices(), long = idx.some(k => plain(q.ch[k]).length > 7);
     ans.innerHTML = `<div class="choices ${long ? "long" : ""}">${idx.map(k => { const c = q.ch[k], bad = B.ng.includes(c); return `<button class="btn ${bad ? "ng" : ""}" data-ch="${k}" ${bad ? "disabled" : ""}>${ansHTML(q, c)}</button>`; }).join("")}</div>`
-      + (q.t === "n" ? `<button class="btn back2n" id="ton">✏️ 入力で こたえる<span class="sub">（ごほうび 100%）</span></button>` : "");
+      + (q.t === "k" ? `<button class="btn back2n" id="ton">✏️ かなで こたえる<span class="sub">（ごほうび 100%）</span></button>` : "");
     ans.querySelectorAll("[data-ch]").forEach(b => b.addEventListener("click", () => answer(q.ch[+b.dataset.ch], b)));
-    const t = document.getElementById("ton"); if (t) t.addEventListener("click", () => { if (busy) return; SFX.tap(); setForm("n", "✏️ 入力で こたえよう！"); });
+    const t = document.getElementById("ton"); if (t) t.addEventListener("click", () => { if (busy) return; SFX.tap(); setForm("k", "✏️ かなで こたえよう！"); });
   } else {
-    ans.innerHTML = `<div class="disp" id="disp"></div><div class="pad">${["1","2","3","4","5","6","7","8","9","0"].map(k => `<button class="btn" data-k="${k}">${k}</button>`).join("")}<button class="btn" data-k=".">.</button><button class="btn del" data-k="del" aria-label="けす">⌫</button><button class="btn go" data-k="go">けってい</button></div>`;
+    if (!B.tiles) B.tiles = tilesOf(q);
+    ans.innerHTML = `<div class="disp" id="disp"></div><div class="pad">${B.tiles.map(c => `<button class="btn" data-t="${esc(c)}">${esc(c)}</button>`).join("")}<button class="btn del" data-k="del" aria-label="1文字 けす">⌫</button><button class="btn go" data-k="go">けってい</button></div>`;
+    ans.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => key("t", b.dataset.t)));
     ans.querySelectorAll("[data-k]").forEach(b => b.addEventListener("click", () => key(b.dataset.k)));
     drawDisp();
   }
@@ -584,14 +594,13 @@ function showQ(line){
   fitBattle();
 }
 function drawDisp(){ const q = curQ(), d = document.getElementById("disp"); if (!d) return;
-  d.innerHTML = `${!B.input && B.reveal ? `<span class="rv">${esc(revealOf(q))}</span>` : `<span>${esc(B.input)}</span>`}<span class="cur"></span>${q.u ? `<span class="u">${esc(q.u)}</span>` : ""}`; }
-function key(k){
+  d.innerHTML = `${!B.input && B.reveal ? `<span class="rv">${esc(revealOf(q))}</span>` : `<span>${esc(B.input)}</span>`}<span class="cur"></span>`; }
+function key(k, c){
   if (busy) return;
-  if (k === "go") { if (!/\d/.test(B.input)) { say("数字を 入れてから「けってい」を おしてね。", "hint"); SFX.ng(); return; } return answer(B.input, document.getElementById("disp")); }
+  if (k === "go") { if (!B.input) { say("かなを 入れてから「けってい」を おしてね。", "hint"); SFX.ng(); return; } return answer(B.input, document.getElementById("disp")); }
   SFX.key();
   if (k === "del") B.input = B.input.slice(0, -1);
-  else if (k === "." ) { if (!B.input.includes(".") && B.input.length < 10) B.input += B.input ? "." : "0."; }
-  else if (B.input.length < 10) B.input = (B.input === "0" ? "" : B.input) + k;
+  else if (k === "t" && B.input.length < KANA_MAX) B.input += c;
   save(); drawDisp();
 }
 function record(q, ok){
@@ -633,14 +642,14 @@ function answer(input, el){
     B.tries++; B.combo = 0; B.miss = (B.miss || 0) + 1;
     SFX.ng();
     if (el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); }
-    const w = B.form !== "n" && q.w && q.w[input] ? q.w[input] + "\n" : (B.form === "n" && q.w && q.w[String(Number(input))] ? q.w[String(Number(input))] + "\n" : "");
-    if (B.form !== "n" && !B.ng.includes(input)) B.ng.push(input);
-    if (B.form === "n") B.input = "";
+    const wk = B.form === "k" ? toHira(input) : input, w = q.w && q.w[wk] ? q.w[wk] + "\n" : "";
+    if (B.form !== "k" && !B.ng.includes(input)) B.ng.push(input);
+    if (B.form === "k") B.input = "";
     record(q, false);
     if (B.tries < 3) {
       save();
-      if (B.form !== "n" && el) { el.disabled = true; el.classList.add("ng"); }
-      if (B.form === "n") drawDisp();
+      if (B.form !== "k" && el) { el.disabled = true; el.classList.add("ng"); }
+      if (B.form === "k") drawDisp();
       say(`${w}ヒント${B.tries}：${q.h[B.tries - 1]}`, "hint");
       counter(() => {});
       return;
@@ -809,7 +818,7 @@ function openParent(){
     <div class="opt">${[3,4,5,6].map(g => `<button class="btn ${p.grade===g?"on":""}" data-pg="${g}">${g}年</button>`).join("")}</div>
     <p style="font-size:14px;color:var(--sub)">その学年と、下の学年（ふくしゅう）のステージが表示されます。</p>
     <h3>問題の 出し方</h3>
-    <div class="opt"><button class="btn ${p.forceInput ? "on" : ""}" id="force">✏️ さいしょは 入力で 出す（まほうつかいも）</button></div>
+    <div class="opt"><button class="btn ${p.forceInput ? "on" : ""}" id="force">✏️ 読みの 問題は さいしょから かなで 出す</button></div>
     <p style="font-size:14px;color:var(--sub)">まほうつかいは ふだん はじめから4択です。オンに すると、数字で答える問題は 入力から はじまります（考えると「まほうの光」で4択・2択に できます）。</p>
     <h3>単元ごとの 1回目の正解率</h3>
     <table class="rec">${unitRows(p, [3,4,5,6])}</table>
@@ -834,7 +843,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
 window.__kanji = { get S(){ return S; }, get B(){ return B; }, get ST(){ return ST; }, get busy(){ return busy; }, curQ: () => B && curQ(), judge, QS, levelOf, go, monHTML, evoOf, canUse, partnerName,
-  setRand(f){ rand = f; }, addHelp(sec){ if (B) { B.help += sec; drawTools(); } }, rewardOf, starsOf, liveChoices: () => B && liveChoices() };   // テスト用
+  setRand(f){ rand = f; }, addHelp(sec){ if (B) { B.help += sec; drawTools(); } }, rewardOf, starsOf, liveChoices: () => B && liveChoices(), tilesOf };   // テスト用
 })();
 </script>
 </body>

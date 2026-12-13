@@ -118,6 +118,53 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await c3.close();
   }
 
+  // ===== かなタイル =====
+  if (want('かな')) {
+    console.log('\n[かなタイル] 読み問題を かなで 答える');
+    const ctx = await browser.newContext({ ...devices['iPhone SE (3rd gen)'], serviceWorkers: 'block' }); const p = await ctx.newPage(); watch(p);
+    await p.goto(base); await p.waitForTimeout(200);
+    const tl = await p.evaluate(() => { const K = window.__kanji, bad = []; let n = 0;
+      for (const q of Object.values(K.QS)) { if (q.t !== 'k') continue; n++; const t = K.tilesOf(q);
+        if (![...q.a].every(c => t.includes(c)) || t.length < 8 || t.length > 10 || new Set(t).size !== t.length) bad.push(q.id + ':' + t.join('')); }
+      return { n, bad }; });
+    ok(tl.n === 20 && tl.bad.length === 0, `かなタイルの 読み問題 20問 すべてで、答えの かなが タイルに あり 8〜10枚・同じ かなは 1枚（${tl.bad.join(' ')}）`);
+    await newPlayer(p, 0, 3, 'fumineko', true);
+    await tap(p, '[data-act="select"]'); await tap(p, '[data-stage="g3-yomi"]'); await p.waitForTimeout(150);
+    let q = await cur(p);
+    ok(q.id === 'g3-yomi-1' && q.form === 'k' && await p.locator('[data-t]').count() === q.tiles.length, 'フミネコは かなタイルで はじまる');
+    ok(await p.locator('.qcard .tg').count() === 1 && await p.locator('.qcard .tg ruby').count() === 0, '問われて いる ことばは 強調して、ふりがなは つけない');
+    const tb = await p.locator('[data-t]').first().boundingBox();
+    ok(tb.width >= 64 && tb.height >= 64, `タイルは 64px 以上（${Math.round(tb.width)}×${Math.round(tb.height)}）`);
+    await p.screenshot({ path: `${SHOTS}/06_battle_tiles.png` });
+    await tap(p, '#skill'); await p.waitForTimeout(100);
+    ok((await p.locator('#disp').innerText()).includes('び□□□□'), '見ぬく：さいしょの 1文字と 文字数（び□□□□）');
+    await typeAns(p, 'びょういん', true); await waitIdle(p);
+    ok((await sayText(p)).includes('せいかい'), 'び・ょ・う・い・ん と おして 正解');
+    q = await cur(p);
+    await tap(p, '[data-k="go"]'); await waitIdle(p);
+    ok((await sayText(p)).includes('かなを 入れてから') && (await cur(p)).hearts === 3, '何も 入れずに「けってい」：注意だけで ハートは へらない');
+    await tap(p, '[data-t="す"]'); await tap(p, '[data-t="い"]');
+    const before = await cur(p);
+    await p.reload(); await p.waitForTimeout(300);
+    await tap(p, '[data-act="slots"]'); await tap(p, '[data-slot="0"]'); await tap(p, '[data-act="select"]'); await tap(p, '[data-stage="g3-yomi"]'); await p.waitForTimeout(150);
+    const after = await cur(p);
+    ok(after.id === 'g3-yomi-2' && after.input === 'すい' && (await p.locator('#disp').innerText()).includes('すい') && after.tiles.join('') === before.tiles.join(''), '入力の とちゅうで 再読み込み：入れた かなと タイルの ならびが のこる');
+    await tap(p, '[data-k="del"]'); await tap(p, '[data-k="del"]');
+    await wrong(p, after, 'みずおよぎ', true);
+    ok((await sayText(p)).includes(after.w['みずおよぎ'].slice(0, 10)) && (await cur(p)).hearts === 2, 'まちがい「みずおよぎ」：その まちがいに 合わせた ヒント、ハートが 1つ へる');
+    await p.screenshot({ path: `${SHOTS}/07_battle_wrong.png` });
+    await ctx.close();
+    // ペンペン：しぼりこみ で 2択
+    const c2 = await browser.newContext({ ...devices['iPhone SE (3rd gen)'], serviceWorkers: 'block' }); const p2 = await c2.newPage(); watch(p2);
+    await p2.goto(base); await p2.waitForTimeout(200);
+    await newPlayer(p2, 1, 3, 'penpen'); await p2.locator('[data-act="select"]').click(); await p2.locator('[data-stage="g3-yomi"]').click(); await p2.waitForTimeout(100);
+    await p2.locator('#skill').click(); await p2.waitForTimeout(100);
+    const q2 = await cur(p2), live = await p2.locator('.choices .btn').allInnerTexts();
+    ok(q2.form === 'c2' && live.length === 2 && live.includes('びょういん') && live.includes(Object.keys(q2.w)[0]), `しぼりこみ：正解と いちばん 多い まちがいの 2択（${live.join('・')}）`);
+    await p2.screenshot({ path: `${SHOTS}/08_battle_two.png` });
+    await c2.close();
+  }
+
   // ===== まとめ =====
   ok(external.length === 0, `外部への 通信が 0件（${external.slice(0, 3).join(' ')}）`);
   ok(errors.length === 0, `エラーが 0件（${errors.slice(0, 3).join(' / ')}）`);

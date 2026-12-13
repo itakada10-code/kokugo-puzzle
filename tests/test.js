@@ -165,6 +165,256 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await c2.close();
   }
 
+  // ===== はんてい（全120問） =====
+  if (want('はんてい')) {
+    console.log('\n[はんてい] 全問の 正解・まちがいの はんてい');
+    const ctx = await browser.newContext({ serviceWorkers: 'block' }); const p = await ctx.newPage(); watch(p);
+    await p.goto(base); await p.waitForTimeout(200);
+    const r = await p.evaluate(() => {
+      const { judge, QS } = window.__kanji, bad = []; const kata = s => s.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+      for (const q of Object.values(QS)) {
+        if (!judge(q, q.a)) bad.push(q.id + ':正解が ×');
+        for (const c of q.ch) if (c !== q.a && judge(q, c)) bad.push(q.id + ':まちがいが ○ ' + c);
+        if (q.t === 'k') { if (!judge(q, kata(q.a))) bad.push(q.id + ':カタカナで ×'); if (judge(q, '') || judge(q, q.a + 'い') || judge(q, q.a.slice(0, -1))) bad.push(q.id + ':ちがう かなが ○'); }
+      }
+      return { n: Object.keys(QS).length, bad };
+    });
+    ok(r.n === 120 && r.bad.length === 0, `全${r.n}問：正解は ○、まちがいの 選択肢・1文字 ちがう かなは ×、カタカナでも ○${r.bad.length ? '：' + r.bad.join(' ') : ''}`);
+    await ctx.close();
+  }
+
+  // ===== ヒントの 流れ（まちがい → ヒント → ひとやすみ → 解説 → もう一度） =====
+  if (want('ヒント')) {
+    console.log('\n[ヒント] まちがい → ヒント1 → ヒント2 → ひとやすみ → 解説 → もう一度');
+    const ctx = await browser.newContext({ ...devices['iPhone SE (3rd gen)'], serviceWorkers: 'block' }); const page = await ctx.newPage(); watch(page);
+    const hearts = () => page.evaluate(() => window.__kanji.B.hearts);
+    await page.goto(base); await page.waitForTimeout(200);
+    await newPlayer(page, 0, 3, 'fumineko', true);
+    await tap(page, '[data-act="select"]');
+    ok(await page.locator('.grade-h').count() === 1 && await page.locator('[data-stage]').count() === 6, '3年は 3年の 6ステージだけ 出る');
+    await tap(page, '[data-stage="g3-yomi"]'); await page.waitForTimeout(150);
+    ok((await sayText(page)).includes('ケロヨミが あらわれた'), 'モンスターが あらわれる');
+    await page.evaluate(() => window.__kanji.setRand(() => 1));
+    let q = await cur(page);
+    ok(q.id === 'g3-yomi-1' && q.form === 'k' && q.hearts === 3, '1問目は かなタイル、ハートは 3つ');
+    await typeAns(page, 'びよういん', true); await page.waitForTimeout(100);
+    let t = await sayText(page);
+    ok(t.includes('ヒント1') && t.includes(q.w['びよういん'].slice(0, 8)) && t.includes(q.h[0].slice(0, 6)), 'まちがえると、その まちがいに 合わせた ことばと ヒント1');
+    await waitIdle(page);
+    ok(await hearts() === 2, 'まちがえると モンスターの 反撃で ハートが 1つ へる');
+    let pp = await player(page);
+    ok(pp.exp === 0 && pp.coins === 0, 'まちがえても けいけんち・コインは へらない');
+    ok((await page.evaluate(() => document.getElementById('gauge').style.width)) === '100%', 'まちがえても モンスターは 回復しない');
+    ok((await cur(page)).input === '' && (await page.locator('#disp').innerText()).trim() === '', 'まちがえたら 入れた かなは 消える');
+    await page.screenshot({ path: `${SHOTS}/09_hint1.png` });
+    await typeAns(page, 'やまいいん', true); await waitIdle(page);
+    ok((await sayText(page)).includes('ヒント2') && await hearts() === 1, '2回目は ヒント2、ハートは のこり 1つ');
+    await typeAns(page, 'びょうけん', true); await page.waitForTimeout(100); await waitIdle(page);
+    ok(await page.locator('.ov:has-text("ひとやすみ")').count() === 1, 'ハートが 0に なったら「ひとやすみ」（負けには ならない）');
+    await page.screenshot({ path: `${SHOTS}/10_rest.png` });
+    await tap(page, '.ov .btn');
+    ok(await hearts() === 3, 'ひとやすみ したら ハートが ぜんぶ もどる');
+    ok(await page.locator('.ov:has-text("こたえ")').count() === 1 && (await page.locator('.ov').innerText()).includes('びょういん'), '3回目は 答えと 解説の まど');
+    await page.screenshot({ path: `${SHOTS}/11_explain.png` });
+    await tap(page, '.ov .btn');
+    ok((await cur(page)).id === 'g3-yomi-2', '解説の あとは つぎの 問題へ');
+    await answerRight(page, true);
+    pp = await player(page);
+    ok(pp.exp === 10 && pp.coins === 5, `かなで 正かいすると けいけんち +10・コイン +5（${pp.exp}・${pp.coins}）`);
+    ok((await page.evaluate(() => document.getElementById('gauge').style.width)) === '80%', 'まほうゲージが 5分の1 へる');
+    await answerRight(page, true);
+    q = await cur(page); for (const c of q.a) await tap(page, `[data-t="${c}"]`); await tap(page, '[data-k="go"]'); await page.waitForTimeout(250);
+    ok((await page.locator('.banner').innerText().catch(() => '')).includes('コンボ'), '2問 つづけて 正かいで コンボ');
+    await waitIdle(page);
+    q = await cur(page);
+    ok(q.d === 3, '5問目は おうよう（必殺技 チャンス）');
+    for (const c of q.a) await tap(page, `[data-t="${c}"]`); await tap(page, '[data-k="go"]'); await page.waitForTimeout(250);
+    ok((await page.locator('.banner').innerText().catch(() => '')).includes('ひっさつ'), 'おうように 正かいで 必殺技');
+    await page.screenshot({ path: `${SHOTS}/12_special.png` });
+    await waitIdle(page);
+    q = await cur(page);
+    ok(q.id === 'g3-yomi-1' && await page.locator('text=もう一度 チャレンジ').count() === 1, 'まちがえた 1問目が 最後に「もう一度 チャレンジ」で 出る');
+    await tap(page, '[data-t="び"]');
+    await page.reload(); await page.waitForTimeout(300);
+    await tap(page, '[data-act="slots"]'); await tap(page, '[data-slot="0"]'); await tap(page, '[data-act="select"]');
+    ok(await page.locator('[data-stage="g3-yomi"]:has-text("とちゅうから")').count() === 1, 'ステージえらびに「とちゅうから」');
+    await tap(page, '[data-stage="g3-yomi"]'); await page.waitForTimeout(200);
+    ok((await cur(page)).id === 'g3-yomi-1' && (await page.locator('#disp').innerText()).includes('び'), '再読み込みしても 同じ 問題・入れた かなから つづく');
+    for (const c of 'ょういん') await tap(page, `[data-t="${c}"]`); await tap(page, '[data-k="go"]'); await waitIdle(page);
+    ok(await page.locator('.ov:has-text("まほうが とけた")').count() === 1 && (await page.locator('.ov').innerText()).includes('なかまに なった'), '5問 ぜんぶ 正かいで「まほうが とけて なかまに なった」');
+    ok((await page.locator('.ov .stars').innerText()) === '★☆☆', 'ひとやすみ した ときは ★1つ');
+    await page.screenshot({ path: `${SHOTS}/13_clear.png` });
+    await closeAfterClear(page, true);
+    pp = await player(page);
+    ok(pp.cleared['g3-yomi'] && pp.friends['g3-yomi'] && !pp.battles['g3-yomi'], 'クリアと なかまが 記録される');
+    ok(pp.stats['g3-yomi-1'].n === 2 && pp.stats['g3-yomi-1'].f === 0 && pp.stats['g3-yomi-2'].f === 1, '1回目で 正かいしたかを 問題ごとに 記録');
+    ok(pp.log.length === 8 && pp.log.every(l => l.q && 't' in l), `回答の 記録が のこる（${pp.log.length}件）`);
+    ok(await page.locator('[data-stage="g3-yomi"] .done:has-text("★☆☆")').count() === 1, 'ステージえらびに ★が 出る');
+    // 4択の 問題：選んだ まちがいに 合わせた ヒント、その 選択肢は おせなく なる
+    await tap(page, '[data-stage="g3-kaki"]'); await page.waitForTimeout(150);
+    q = await cur(page);
+    ok(q.form === 'c4', '書きの 問題は 4択');
+    await choose(page, q, '役', true); await page.waitForTimeout(100);
+    ok((await sayText(page)).includes(q.w['役'].slice(0, 8)), '4択で まちがえると、選んだ 答えに 合わせた ヒント');
+    await waitIdle(page);
+    ok(await page.locator(`[data-ch="${q.ch.indexOf('役')}"]`).isDisabled(), 'まちがえた 選択肢は おせなく なる');
+    await ctx.close();
+  }
+
+  // ===== まほうの光・しぼりこみ =====
+  if (want('光')) {
+    console.log('\n[まほうの光・とくぎ]');
+    const ctx = await browser.newContext({ ...devices['iPhone SE (3rd gen)'], serviceWorkers: 'block' }); const page = await ctx.newPage(); watch(page);
+    await page.goto(base); await page.waitForTimeout(200);
+    await newPlayer(page, 0, 3, 'penpen', true);
+    await tap(page, '[data-act="select"]'); await tap(page, '[data-stage="g3-yomi"]'); await page.waitForTimeout(150);
+    let q = await cur(page);
+    ok(q.form === 'k' && await page.locator('#help').isDisabled(), 'さいしょは かなタイル。まほうの光は まだ つかえない');
+    ok(!(await page.locator('#bt').innerText()).match(/\d+\s*(びょう|秒)/), '残り時間の 数字は 見せない');
+    const h0 = await page.evaluate(() => window.__kanji.B.help); await page.waitForTimeout(1300);
+    ok((await page.evaluate(() => window.__kanji.B.help)) - h0 >= 1, '考えて いる 間に まほうの光が たまる');
+    await page.evaluate(() => window.__kanji.addHelp(40));
+    ok(!(await page.locator('#help').isDisabled()) && (await page.locator('#help').innerText()).includes('4択に'), '3年は 40秒で まほうの光が たまり「4択に」が 光る');
+    await tap(page, '#help');
+    q = await cur(page);
+    ok(q.form === 'c4' && await page.locator('.choices .btn').count() === 4 && await page.locator('#ton').count() === 1, '4択に なり、「かなで こたえる」ボタンも 出る');
+    await page.screenshot({ path: `${SHOTS}/14_help_c4.png` });
+    await page.evaluate(() => window.__kanji.addHelp(40)); await tap(page, '#help');
+    q = await cur(page);
+    const two = await page.locator('.choices .btn').allInnerTexts();
+    ok(q.form === 'c2' && two.length === 2 && two.some(t => t.trim() === q.a) && two.some(t => t.trim() === Object.keys(q.w)[0]), '2択は「正解」と「いちばん 多い まちがい」');
+    let e1 = (await player(page)).exp; await answerRight(page, true);
+    ok((await player(page)).exp - e1 === 5, '2択で 正かいすると けいけんちは 50%（10 → 5）');
+    q = await cur(page);
+    ok(q.form === 'k' && (await page.evaluate(() => window.__kanji.B.help)) < 1, 'つぎの 問題は また かなタイルから、まほうの光も リセット');
+    ok((await page.locator('#skill').innerText()).includes('2'), 'とくぎは 1バトル 2回');
+    await tap(page, '#skill');
+    q = await cur(page);
+    ok(q.form === 'c2' && q.skill === 1, 'ペンペン「しぼりこみ」：読みの 問題も すぐ 2択に なる');
+    await answerRight(page, true);
+    await tap(page, '#skill'); await answerRight(page, true);
+    q = await cur(page);
+    ok(q.skill === 0 && await page.locator('#skill').isDisabled(), 'とくぎを 使い切ると おせなく なる');
+    await answerRight(page, true); await answerRight(page, true);
+    ok(await page.locator('.ov:has-text("まほうが とけた")').count() === 1 && (await page.locator('.ov .stars').innerText()) === '★★★', 'ハートが へらずに クリア → ★3つ（とくぎ・まほうの光を 使っても へらない）');
+    await closeAfterClear(page, true);
+    await ctx.close();
+  }
+
+  // ===== 4学年 全24ステージを 通しで クリア =====
+  if (want('通し')) {
+    console.log('\n[通しプレイ] 6年の ぼうけんしゃ（ミミウサ）で 3〜6年の 全24ステージ');
+    const phone = await browser.newContext({ ...devices['iPhone SE (3rd gen)'], serviceWorkers: 'block' }); const page = await phone.newPage(); watch(page);
+    const hearts = () => page.evaluate(() => window.__kanji.B.hearts);
+    await page.goto(base); await page.waitForTimeout(200);
+    await newPlayer(page, 1, 6, 'mimiusa');
+    await page.locator('[data-act="select"]').click();
+    ok(await page.locator('.grade-h').count() === 4 && (await page.locator('.grade-h').first().innerText()).includes('6年'), '6年は 6年が 先頭、3〜5年も ふくしゅうで 出る');
+    const allIds = await page.evaluate(() => STAGES.map(s => s.id));
+    let firstIsAns = 0, firstAll = 0, kana = 0; const evos = [], lvs = [];
+    for (const sid of allIds) {
+      await page.locator(`[data-stage="${sid}"]`).click(); await page.waitForTimeout(100);
+      const nTg = await page.evaluate(() => (window.__kanji.curQ().q.match(/【/g) || []).length);
+      ok(await page.locator('.qcard .tg').count() === nTg && await page.locator('.qcard .tg ruby').count() === 0 && (!sid.endsWith('yomi') || nTg === 1), `${sid}：【】の ことばは 強調され（${nTg}こ）、その 中に ふりがなが ない`);
+      let n = 0;
+      while (await page.evaluate(() => !!window.__kanji.B) && n < 12) {
+        const q = await cur(page);
+        if (q.form === 'k') kana++;
+        const first = (await page.locator('.choices .btn').first().innerText().catch(() => '')).trim();
+        if (first) { firstAll++; if (first.replace(/\s/g, '') === q.a.replace(/\{([^|]+)\|[^}]+\}/g, '$1').replace(/\s/g, '')) firstIsAns++; }
+        await answerRight(page, false); n++;
+      }
+      const cleared = await page.locator('.ov:has-text("まほうが とけた")').count() === 1;
+      ok(cleared && n === 5, `${sid}：5問 正かいで クリア`);
+      evos.push(...await closeAfterClear(page, false)); lvs.push(await page.evaluate(() => window.__kanji.levelOf(window.__kanji.S.players[1].exp)));
+    }
+    {
+      const wantN = await page.evaluate(lvs => { const e = l => window.__kanji.evoOf(l); return lvs.filter((l, i) => e(l) > e(i ? lvs[i - 1] : 1)).length; }, lvs);
+      const names = await page.evaluate(() => [2, 3].map(st => window.__kanji.partnerName(window.__kanji.S.players[1], st)));
+      ok(evos.length === wantN && wantN >= 1, `レベルが しんかの 境目を こえた ときだけ「しんか！」が 出る（${evos.length}回、さいごは Lv ${lvs[lvs.length - 1]}）`);
+      ok(evos.every((t, i) => t.includes(names[i])), `しんか後の よび名が じゅんばんどおり（${names.slice(0, evos.length).join('→')}）`);
+    }
+    let pp = await player(page);
+    ok(Object.keys(pp.friends).length === 24, 'なかまが 24ひき ぜんぶ そろう');
+    ok(kana === 0, 'まほうの たての なかまは はじめから 4択（かなタイルが 出ない）');
+    ok(firstIsAns / firstAll < 0.45, `選択肢の ならびは 毎回 まぜる（いちばん 上が 正解だった 割合 ${Math.round(firstIsAns / firstAll * 100)}%）`);
+    const expect = await page.evaluate(() => STAGES.reduce((s, st) => s + st.qs.reduce((t, q) => t + Math.round(GAME.reward[q.d].exp * (q.t === 'k' ? 0.7 : 1)), 0), 0));
+    ok(pp.exp === expect, `けいけんちの 合計が 正しい（${pp.exp}／${expect}）`);
+    ok(Object.values(pp.stars).every(v => v === 3) && Object.keys(pp.stars).length === 24, 'まちがえずに クリアした ステージは みんな ★3');
+    ok(await page.locator('[data-stage] .done:has-text("★★★")').count() === 24, 'ステージえらびの 24こ ぜんぶに ★★★');
+    await page.locator('[data-act="home"]').click(); await page.locator('[data-act="friends"]').click();
+    ok(await page.locator('.zk-card.unk').count() === 0 && await page.locator('[data-f]').count() === 24 && await page.locator('[data-m]').count() === 1, 'なかま図鑑：24ひき ＋ さいしょの なかま、「？」が のこらない');
+    await page.screenshot({ path: `${SHOTS}/15_friends.png` });
+    await page.locator('[data-act="home"]').click(); await page.locator('[data-act="status"]').click();
+    ok(await page.locator('table.rec tr').count() === 24, 'つよさ画面に 単元ごとの 正かい率（6年は 4学年 24単元）');
+    {
+      const st = await page.evaluate(() => window.__kanji.evoOf(window.__kanji.levelOf(window.__kanji.S.players[1].exp)));
+      ok(await page.locator('.zukan .z').count() === 3 && await page.locator('.zukan .locked').count() === 3 - st && await page.locator('.zukan .z.now').count() === 1, `しんかずかん：3だんかい、まだの すがたは かげ（いま ${st}だんかい）`);
+    }
+    await page.screenshot({ path: `${SHOTS}/16_status.png` });
+    // もう一度 遊ぶと けいけんちは 半分
+    await page.locator('[data-act="home"]').click(); await page.locator('[data-act="select"]').click();
+    await page.locator('[data-stage="g6-kaki"]').click(); await page.waitForTimeout(100);
+    const e0 = (await player(page)).exp; await answerRight(page, false);
+    ok((await player(page)).exp - e0 === 5, '一度 正かいした 問題は けいけんち 半分（10 → 5）');
+    // ミミウサの「まほうの たて」と、ぼうぎょ力
+    await page.evaluate(() => window.__kanji.setRand(() => 1));
+    let q = await cur(page);
+    await page.locator('#skill').click(); await page.waitForTimeout(100);
+    ok(await page.locator('#hearts .sh').count() === 1, 'ミミウサ「まほうの たて」：たてが 出る');
+    const wr = q.ch.filter(c => c !== q.a);
+    await wrong(page, q, wr[0], false);
+    ok(await hearts() === 3 && await page.locator('#hearts .sh').count() === 0, 'たてが 反撃を 1回 ふせぐ（ハートが へらない）');
+    await wrong(page, await cur(page), wr[1], false);
+    ok(await hearts() === 2, 'たてが ないと ハートが へる');
+    await page.evaluate(() => window.__kanji.setRand(() => 0));
+    await wrong(page, await cur(page), wr[2], false);
+    ok(await hearts() === 2, `ぼうぎょ力が 高いと ときどき 反撃を ふせぐ（Lv ${await page.evaluate(() => window.__kanji.levelOf(window.__kanji.S.players[1].exp))}）`);
+    await page.evaluate(() => window.__kanji.setRand(Math.random));
+    ok(await page.locator('.ov:has-text("こたえ")').count() === 1, '3回 まちがえたら 解説（どの なかまでも 同じ）');
+    await page.locator('.ov .btn').click();
+    await page.locator('[data-act="select"]').click(); await page.locator('[data-act="home"]').click();
+    // おうちの人メニュー（長おし）
+    const cdp = await phone.newCDPSession(page);
+    const g = await page.locator('#gear').boundingBox();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: g.x + 30, y: g.y + 30 }] });
+    await page.waitForTimeout(700);
+    ok(await page.locator('.ov:has-text("おうちの人")').count() === 0, 'おうちの人メニューは 短い おしでは 開かない');
+    await page.waitForTimeout(1500);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    ok(await page.locator('.ov:has-text("おうちの人")').count() === 1, '2びょう 長おしで おうちの人メニュー');
+    ok(await page.locator('.ov table.rec tr').count() === 24, 'おうちの人メニューに 全単元の 正かい率');
+    ok(!(await page.locator('.ov').innerText()).match(/数字|まほうつかい|入力から/), 'おうちの人メニューに 算数版の 言い方が のこらない');
+    await page.screenshot({ path: `${SHOTS}/17_parent.png` });
+    await page.locator('#force').click();
+    await page.locator('[data-pg="4"]').click(); await page.locator('.ov .btn:has-text("とじる")').click();
+    await page.locator('[data-act="select"]').click();
+    ok(await page.locator('.grade-h').count() === 2, '学年を 4年に すると 4年と 3年だけ 出る');
+    await page.locator('[data-stage="g4-yomi"]').click(); await page.waitForTimeout(150);
+    ok((await cur(page)).form === 'k' && await page.locator('#disp').count() === 1, '「さいしょから かなで」に すると、ミミウサでも 読みは かなタイルから');
+    await page.locator('[data-act="select"]').click();
+    // フミネコ：考える 時間が 長い・「見ぬく」
+    await page.locator('[data-act="home"]').click();
+    await newPlayer(page, 2, 4, 'fumineko');
+    await page.locator('[data-act="select"]').click(); await page.locator('[data-stage="g4-yomi"]').click(); await page.waitForTimeout(150);
+    await page.evaluate(() => window.__kanji.addHelp(40));
+    ok(await page.locator('#help').isDisabled(), 'フミネコは まほうの光が たまるまで 長め（4年：35秒×1.5）');
+    await page.evaluate(() => window.__kanji.addHelp(13));
+    ok(!(await page.locator('#help').isDisabled()), 'フミネコは 52.5秒で まほうの光が たまる');
+    q = await cur(page);
+    await page.locator('#skill').click(); await page.waitForTimeout(100);
+    ok((await page.locator('#disp').innerText()).includes(q.a[0] + '□'.repeat(q.a.length - 1)), `フミネコ「見ぬく」：さいしょの 1文字と 文字数（${q.a[0]}${'□'.repeat(q.a.length - 1)}）`);
+    await page.locator('#help').click();
+    await page.locator('#skill').click(); await page.waitForTimeout(100);
+    ok(await page.locator('.choices .btn').count() === 3, 'フミネコ「見ぬく」：4択では まちがいを 1つ けす');
+    await page.locator('[data-act="select"]').click();
+    // ぼうけんしゃ 2 と 3 は べつの データ
+    pp = await player(page);
+    const p2 = await page.evaluate(() => JSON.parse(JSON.stringify(window.__kanji.S.players[1])));
+    ok(Object.keys(pp.friends).length === 0 && pp.grade === 4 && Object.keys(p2.friends).length === 24 && p2.grade === 4, 'ぼうけんしゃ2 と 3 の データは まざらない（3は 4年・なかま 0ひき）');
+    await phone.close();
+  }
+
   // ===== まとめ =====
   ok(external.length === 0, `外部への 通信が 0件（${external.slice(0, 3).join(' ')}）`);
   ok(errors.length === 0, `エラーが 0件（${errors.slice(0, 3).join(' / ')}）`);

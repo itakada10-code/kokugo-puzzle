@@ -456,8 +456,8 @@ function renderSelect(){
 
 // ---------- バトル ----------
 // B（バトルの とちゅう）：order 出す じゅん、i いまの 番号、tries この問題で まちがえた 回数、ng まちがえた 選択肢、
-//   form いまの 形（n 入力／c4 4択／c2 2択）、perm 選択肢の ならび、off 消えた 選択肢、help たまった まほうの光（秒）、
-//   reveal せんしの 見ぬく、shield まほうの たて、skill のこりの とくぎ、hearts ハート、lost へった ハートの 合計、rests ひとやすみの 回数
+//   form いまの 形（k かなタイル／c4 4択／c2 2択）、tiles かなタイルの ならび、input 入れた かな、perm 選択肢の ならび、off 消えた 選択肢、help たまった まほうの光（秒）、
+//   reveal 見ぬく（さいしょの 1文字）、shield まほうの たて、skill のこりの とくぎ、hearts ハート、lost へった ハートの 合計、rests ひとやすみの 回数
 let ST = null, B = null, busy = false, rand = Math.random;
 // 答えの はんてい（4択：選んだ 文字が 答えと 同じ／かなタイル：カタカナも ひらがなに そろえて 完全一致）
 const toHira = x => String(x).replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
@@ -609,7 +609,7 @@ function record(q, ok){
   if (p.log.length > LOG_MAX) p.log.splice(0, p.log.length - LOG_MAX);
   return s;
 }
-// ごほうび：答えた 形で 割合が かわる（入力100%・4択70%・2択50%。4択の 問題は 4択100%・2択70%）。前に 正かいした 問題は 半分
+// ごほうび：答えた 形で 割合が かわる（かなタイル100%・4択70%・2択50%。4択の 問題は 4択100%・2択70%）。前に 正かいした 問題は 半分
 function rewardOf(q, form, half){
   const r = DATA.reward[q.d], rate = DATA.formRate[q.t][form] || 1;
   const f = v => { let x = Math.round(v * rate); return half ? Math.floor(x / 2) : x; };
@@ -748,7 +748,7 @@ function fitBattle(){
   const bt = document.getElementById("bt"); if (!bt) return;
   const tablet = Math.min(innerWidth, innerHeight) >= 600;
   let f = tablet ? 26 : 20; bt.style.setProperty("--qf", f + "px");
-  // 4択・数字キーが 画面に おさまるまで 問題の 文字を 小さく する（16px まで）
+  // 4択・かなタイルが 画面に おさまるまで 問題の 文字を 小さく する（16px まで）
   const over = () => { const b = bt.getBoundingClientRect().bottom + 1; return bt.scrollHeight > bt.clientHeight + 1 || [...bt.querySelectorAll(".qcard, #say, #ans > *")].some(e => e.getBoundingClientRect().bottom > b); };
   for (let k = 0; k < 10 && over() && f > 15; k++) { f -= 1; bt.style.setProperty("--qf", f + "px"); }
 }
@@ -819,7 +819,7 @@ function openParent(){
     <p style="font-size:14px;color:var(--sub)">その学年と、下の学年（ふくしゅう）のステージが表示されます。</p>
     <h3>問題の 出し方</h3>
     <div class="opt"><button class="btn ${p.forceInput ? "on" : ""}" id="force">✏️ 読みの 問題は さいしょから かなで 出す</button></div>
-    <p style="font-size:14px;color:var(--sub)">まほうつかいは ふだん はじめから4択です。オンに すると、数字で答える問題は 入力から はじまります（考えると「まほうの光」で4択・2択に できます）。</p>
+    <p style="font-size:14px;color:var(--sub)">「まほうの たて」の なかまは、ふだん 読みの問題も 4択から はじまります。オンに すると、どの なかまでも 読みの問題は かなタイルから はじまります（考えると「まほうの光」で 4択・2択に できます）。</p>
     <h3>単元ごとの 1回目の正解率</h3>
     <table class="rec">${unitRows(p, [3,4,5,6])}</table>
     <p style="font-size:14px;color:var(--sub)">回答の記録はこの端末の中だけに保存され、外部には送信しません。</p>

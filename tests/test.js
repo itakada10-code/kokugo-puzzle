@@ -118,6 +118,23 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await c3.close();
   }
 
+  // ===== しんかの すがた =====
+  if (want('しんか')) {
+    console.log('\n[しんか] だんかいごとに すがたが かわる');
+    const ctx = await browser.newContext({ serviceWorkers: 'block' }); const p = await ctx.newPage(); watch(p);
+    await p.goto(base); await p.waitForTimeout(200);
+    const r = await p.evaluate(() => { const bad = [], K = window.__kanji, face = h => (h.match(/<span class="mf">([^<]+)<\/span>/) || [])[1];
+      for (const [id, m] of Object.entries(MONSTERS)) {
+        if (!Array.isArray(m.evo) || m.evo.length !== 3 || m.evo[0] !== m.em || new Set(m.evo).size !== 3) { bad.push(id + ':evo'); continue; }
+        for (const st of [1, 2, 3]) if (face(K.monHTML(id, 10, st)) !== m.evo[st - 1]) bad.push(id + ':' + st);
+      }
+      const all = Object.values(MONSTERS).flatMap(m => m.evo || []);
+      return { bad, dup: all.filter((e, i) => all.indexOf(e) !== i) }; });
+    ok(r.bad.length === 0, `27ひき すべて 3だんかいの すがた（絵文字）が ちがい、だんかいに 合わせて 出る${r.bad.length ? '：' + r.bad.join(' ') : ''}`);
+    ok(r.dup.length === 0, `ほかの なかまと 同じ すがたに ならない${r.dup.length ? '：' + r.dup.join(' ') : ''}`);
+    await ctx.close();
+  }
+
   // ===== かなタイル =====
   if (want('かな')) {
     console.log('\n[かなタイル] 読み問題を かなで 答える');
@@ -191,7 +208,14 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await page.goto(base); await page.waitForTimeout(200);
     await newPlayer(page, 0, 3, 'fumineko', true);
     await tap(page, '[data-act="select"]');
-    ok(await page.locator('.grade-h').count() === 1 && await page.locator('[data-stage]').count() === 6, '3年は 3年の 6ステージだけ 出る');
+    ok(await page.locator('[data-tab]').count() === 4 && (await page.locator('[data-tab].on').innerText()).includes('3年') && await page.locator('[data-stage]').count() === 6 && await page.locator('[data-stage^="g3-"]').count() === 6, 'ステージえらびに 3〜6年の タブ。3年の タブが えらばれ、3年の 6ステージが 出る');
+    await tap(page, '[data-tab="5"]');
+    ok((await page.locator('[data-tab].on').innerText()).includes('5年') && await page.locator('[data-stage^="g5-"]').count() === 6 && await page.locator('[data-stage]').count() === 6 && (await player(page)).grade === 5, '5年の タブを おすと 5年の 6ステージに かわり、学年も 5年に なる（同じ ぼうけんしゃの まま）');
+    await page.screenshot({ path: `${SHOTS}/05_select_tabs.png` });
+    await tap(page, '[data-act="home"]');
+    ok((await page.locator('.screen').innerText()).includes('5年'), 'ホームも 5年の 表示に なる');
+    await tap(page, '[data-act="select"]'); await tap(page, '[data-tab="3"]');
+    ok((await player(page)).grade === 3 && await page.locator('[data-stage^="g3-"]').count() === 6, '3年の タブで 3年に もどれる');
     await tap(page, '[data-stage="g3-yomi"]'); await page.waitForTimeout(150);
     ok((await sayText(page)).includes('ケロヨミが あらわれた'), 'モンスターが あらわれる');
     await page.evaluate(() => window.__kanji.setRand(() => 1));
@@ -309,10 +333,11 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await page.goto(base); await page.waitForTimeout(200);
     await newPlayer(page, 1, 6, 'mimiusa');
     await page.locator('[data-act="select"]').click();
-    ok(await page.locator('.grade-h').count() === 4 && (await page.locator('.grade-h').first().innerText()).includes('6年'), '6年は 6年が 先頭、3〜5年も ふくしゅうで 出る');
+    ok((await page.locator('[data-tab].on').innerText()).includes('6年') && await page.locator('[data-stage^="g6-"]').count() === 6, '6年で はじめると 6年の タブから');
     const allIds = await page.evaluate(() => STAGES.map(s => s.id));
     let firstIsAns = 0, firstAll = 0, kana = 0; const evos = [], lvs = [];
     for (const sid of allIds) {
+      await page.locator(`[data-tab="${sid[1]}"]`).click();
       await page.locator(`[data-stage="${sid}"]`).click(); await page.waitForTimeout(100);
       const nTg = await page.evaluate(() => (window.__kanji.curQ().q.match(/【/g) || []).length);
       ok(await page.locator('.qcard .tg').count() === nTg && await page.locator('.qcard .tg ruby').count() === 0 && (!sid.endsWith('yomi') || nTg === 1), `${sid}：【】の ことばは 強調され（${nTg}こ）、その 中に ふりがなが ない`);
@@ -341,7 +366,8 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     const expect = await page.evaluate(() => STAGES.reduce((s, st) => s + st.qs.reduce((t, q) => t + Math.round(GAME.reward[q.d].exp * (q.t === 'k' ? 0.7 : 1)), 0), 0));
     ok(pp.exp === expect, `けいけんちの 合計が 正しい（${pp.exp}／${expect}）`);
     ok(Object.values(pp.stars).every(v => v === 3) && Object.keys(pp.stars).length === 24, 'まちがえずに クリアした ステージは みんな ★3');
-    ok(await page.locator('[data-stage] .done:has-text("★★★")').count() === 24, 'ステージえらびの 24こ ぜんぶに ★★★');
+    { let n3 = 0; for (const g of [3, 4, 5, 6]) { await page.locator(`[data-tab="${g}"]`).click(); n3 += await page.locator('[data-stage] .done:has-text("★★★")').count(); }
+      ok(n3 === 24, `ステージえらびの 24こ ぜんぶに ★★★（${n3}）`); }
     await page.locator('[data-act="home"]').click(); await page.locator('[data-act="friends"]').click();
     ok(await page.locator('.zk-card.unk').count() === 0 && await page.locator('[data-f]').count() === 24 && await page.locator('[data-m]').count() === 1, 'なかま図鑑：24ひき ＋ さいしょの なかま、「？」が のこらない');
     await page.screenshot({ path: `${SHOTS}/15_friends.png` });
@@ -389,7 +415,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await page.locator('#force').click();
     await page.locator('[data-pg="4"]').click(); await page.locator('.ov .btn:has-text("とじる")').click();
     await page.locator('[data-act="select"]').click();
-    ok(await page.locator('.grade-h').count() === 2, '学年を 4年に すると 4年と 3年だけ 出る');
+    ok((await page.locator('[data-tab].on').innerText()).includes('4年') && await page.locator('[data-stage^="g4-"]').count() === 6, 'おうちの人メニューで 4年に すると 4年の タブが えらばれる');
     await page.locator('[data-stage="g4-yomi"]').click(); await page.waitForTimeout(150);
     ok((await cur(page)).form === 'k' && await page.locator('#disp').count() === 1, '「さいしょから かなで」に すると、ミミウサでも 読みは かなタイルから');
     await page.locator('[data-act="select"]').click();

@@ -97,6 +97,9 @@ h2{margin:.3em 0}
 .card .meta{display:block;font-size:15px;color:var(--sub);font-weight:normal}
 .card .done{margin-left:auto;font-size:26px;flex:none}
 .card.sel{outline:5px solid var(--accent)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 8px}
+.tabs .tab{min-height:64px;font-size:18px;padding:0 4px;border-radius:16px}
+.tabs .tab.on{background:var(--accent);color:#fff}
 .colors{display:flex;gap:12px;justify-content:center}
 .colors button{width:64px;height:64px;border-radius:50%;border:4px solid #fff;box-shadow:0 3px 0 rgba(0,0,0,.12)}
 .colors button.on{outline:5px solid var(--accent)}
@@ -327,7 +330,7 @@ function canUse(p, id){ const m = MONSTERS[id]; if (!m) return false; if (m.star
 // なかまの 絵（画像が とどいて ready:true に なるまでは 絵文字）。st＝しんかの 段階（2・3で かざり）
 function monHTML(id, size, st, cls){
   const m = MONSTERS[id], s = st || 1;
-  const face = m.ready ? `<img src="assets/characters/${m.img}.webp" alt="" draggable="false">` : `<span class="mf">${m.em}</span>`;
+  const face = m.ready ? `<img src="assets/characters/${m.img}.webp" alt="" draggable="false">` : `<span class="mf">${(m.evo && m.evo[s - 1]) || m.em}</span>`;
   return `<div class="hero mon-av e${s} ${cls || ""}" style="--hs:${size}px">${s >= 3 ? '<span class="crown">👑</span>' : ""}${face}</div>`;
 }
 const partnerHTML = (p, size, st, cls) => monHTML(p.partner, size, st || evoOf(levelOf(p.exp || 0)), cls);
@@ -439,10 +442,10 @@ function bindLongPress(el, fn){
 // ---------- ステージえらび（自分の 学年 ＋ 下の 学年で ふくしゅう） ----------
 function renderSelect(){
   const p = me(); if (!p) return go("slots");
-  const grades = [p.grade, ...[6,5,4,3].filter(g => g < p.grade)];
-  let html = "";
-  for (const g of grades) {
-    html += `<h2 class="grade-h">${DATA.areas[g].em} ${g}年 ${rb(DATA.areas[g].name)}${g < p.grade ? "（ふくしゅう）" : ""}</h2><div class="cards">`;
+  // 学年の タブ（同じ ぼうけんしゃの まま 3〜6年を 行き来できる。えらんだ 学年が p.grade に なる）
+  let html = `<div class="tabs">${[3,4,5,6].map(g => `<button class="btn tab ${g === p.grade ? "on" : ""}" data-tab="${g}">${DATA.areas[g].em} ${g}年</button>`).join("")}</div>`;
+  for (const g of [p.grade]) {
+    html += `<h2 class="grade-h">${DATA.areas[g].em} ${g}年 ${rb(DATA.areas[g].name)}</h2><div class="cards">`;
     for (const st of DATA.stages.filter(s => s.grade === g)) {
       const on = p.battles[st.id];
       html += `<button class="card" data-stage="${st.id}"><span class="em">${p.friends[st.id] ? st.monster.em : "❔"}</span><span>${rb(st.unit)}<span class="meta">${p.friends[st.id] ? st.monster.name + "と なかま" : on ? "とちゅうから" : "まだ 会って いない"}</span></span><span class="done">${p.cleared[st.id] ? `<span class="st">${starHTML((p.stars || {})[st.id] || 1)}</span>` : ""}</span></button>`;
@@ -452,6 +455,7 @@ function renderSelect(){
   $app.innerHTML = `<div class="screen"><div class="topbar">${back("home")}<div class="title">ステージを えらぼう</div>${soundBtn()}</div><div class="scroll">${html}</div></div>`;
   bindCommon($app);
   $app.querySelectorAll("[data-stage]").forEach(b => b.addEventListener("click", () => { SFX.tap(); go("battle", b.dataset.stage); }));
+  $app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { const g = +b.dataset.tab; if (g === p.grade) return; SFX.tap(); p.grade = g; save(); renderSelect(); }));
 }
 
 // ---------- バトル ----------
@@ -795,7 +799,7 @@ function renderStatus(){
     <div class="zukan">${DATA.evoLv.map((l, i) => { const st = i + 1, got = evoOf(lv) >= st; return `<div class="z ${evoOf(lv) === st ? "now" : ""}">${partnerHTML(p, Math.min(16, Math.max(10, innerWidth / 40)), st, got ? "" : "locked")}<span>${got ? esc(DATA.evoStage[st - 1]) : "？？？"}</span><small>Lv ${l}〜</small></div>`; }).join("")}</div>
     <p style="text-align:center;font-size:14px;color:var(--sub);margin:0 0 8px">レベルが 上がると かざりと よび名が かわるよ（どの なかまでも 同じ。つよさは レベルで 上がる）</p>
     <h2 class="grade-h">📒 1回目で 正かいした わりあい</h2>
-    <table class="rec">${unitRows(p, [p.grade, ...[3,4,5].filter(g => g < p.grade)])}</table>
+    <table class="rec">${unitRows(p, [3,4,5,6])}</table>
   </div></div>`;
   bindCommon($app);
 }
@@ -818,7 +822,7 @@ function openParent(){
   const ov = showOverlay(`<div class="parent"><h2>おうちの人メニュー</h2>
     <h3>ぼうけんしゃ ${S.cur+1} の 学年</h3>
     <div class="opt">${[3,4,5,6].map(g => `<button class="btn ${p.grade===g?"on":""}" data-pg="${g}">${g}年</button>`).join("")}</div>
-    <p style="font-size:14px;color:var(--sub)">その学年と、下の学年（ふくしゅう）のステージが表示されます。</p>
+    <p style="font-size:14px;color:var(--sub)">ステージえらびで さいしょに 開く 学年です。子どもも ステージえらびの タブで 3〜6年を 自由に 切りかえられます。</p>
     <h3>問題の 出し方</h3>
     <div class="opt"><button class="btn ${p.forceInput ? "on" : ""}" id="force">✏️ 読みの 問題は さいしょから かなで 出す</button></div>
     <p style="font-size:14px;color:var(--sub)">「まほうの たて」の なかまは、ふだん 読みの問題も 4択から はじまります。オンに すると、どの なかまでも 読みの問題は かなタイルから はじまります（考えると「まほうの光」で 4択・2択に できます）。</p>

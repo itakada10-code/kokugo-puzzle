@@ -6,7 +6,7 @@ const MON = require('../data/monsters.js').MONSTERS;
 const show = s => String(s).replace(/\{([^|{}]+)\|([^{}]+)\}/g, '$1（$2）').replace(/\|/g, '｜');
 const D = { 1: '基礎', 2: '標準', 3: '応用' };
 const T = { k: 'かなタイル入力', c: '4択' };
-let md = '# 漢字ワールド 問題一覧（フェーズ1・120問）\n\n' +
+let md = '# 漢字ワールド 問題一覧（1〜6年・180問）\n\n' +
   '`node tests/export_questions.js` で data/questions.js から作った一覧です。直したい問題は、番号（id）と直し方を教えてください。\n\n' +
   '- 「ほかの選択肢」は、よくあるまちがいを集めたものです。まちがえると、選んだ答えに合わせたヒントが出ます\n' +
   '- 漢字の学年・ふりがな・「小学校で習う読みか」は `node tests/check_data.js` で自動チェック済みです\n\n';

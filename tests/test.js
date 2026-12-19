@@ -65,7 +65,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await p.goto(base); await p.waitForTimeout(300);
     ok((await p.locator('.logo').innerText().catch(() => '')).includes('漢字ワールド'), 'タイトルに「漢字ワールド」');
     ok(await p.locator('input, textarea').count() === 0, '入力らん（input）が 0個');
-    ok(await p.evaluate(() => !!window.__kanji && Object.keys(window.__kanji.QS).length === 120), '問題が 120問 読みこまれる');
+    ok(await p.evaluate(() => !!window.__kanji && Object.keys(window.__kanji.QS).length === 180), '問題が 180問（1〜6年）読みこまれる');
     ok(await p.evaluate(() => !!window.__kanji && Object.values(window.__kanji.QS).every(q => q.grade && q.unit && q.stage)), '問題に 学年・単元・ステージが つく');
     await p.screenshot({ path: `${SHOTS}/01_title.png` });
     await ctx.close();
@@ -130,7 +130,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
       }
       const all = Object.values(MONSTERS).flatMap(m => m.evo || []);
       return { bad, dup: all.filter((e, i) => all.indexOf(e) !== i) }; });
-    ok(r.bad.length === 0, `27ひき すべて 3だんかいの すがた（絵文字）が ちがい、だんかいに 合わせて 出る${r.bad.length ? '：' + r.bad.join(' ') : ''}`);
+    ok(r.bad.length === 0, `39ひき すべて 3だんかいの すがた（絵文字）が ちがい、だんかいに 合わせて 出る${r.bad.length ? '：' + r.bad.join(' ') : ''}`);
     ok(r.dup.length === 0, `ほかの なかまと 同じ すがたに ならない${r.dup.length ? '：' + r.dup.join(' ') : ''}`);
     await ctx.close();
   }
@@ -144,7 +144,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
       for (const q of Object.values(K.QS)) { if (q.t !== 'k') continue; n++; const t = K.tilesOf(q);
         if (![...q.a].every(c => t.includes(c)) || t.length < 8 || t.length > 10 || new Set(t).size !== t.length) bad.push(q.id + ':' + t.join('')); }
       return { n, bad }; });
-    ok(tl.n === 20 && tl.bad.length === 0, `かなタイルの 読み問題 20問 すべてで、答えの かなが タイルに あり 8〜10枚・同じ かなは 1枚（${tl.bad.join(' ')}）`);
+    ok(tl.n === 30 && tl.bad.length === 0, `かなタイルの 読み問題 30問 すべてで、答えの かなが タイルに あり 8〜10枚・同じ かなは 1枚（${tl.bad.join(' ')}）`);
     await newPlayer(p, 0, 3, 'fumineko', true);
     await tap(p, '[data-act="select"]'); await tap(p, '[data-stage="g3-yomi"]'); await p.waitForTimeout(150);
     let q = await cur(p);
@@ -182,7 +182,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await c2.close();
   }
 
-  // ===== はんてい（全120問） =====
+  // ===== はんてい（全180問） =====
   if (want('はんてい')) {
     console.log('\n[はんてい] 全問の 正解・まちがいの はんてい');
     const ctx = await browser.newContext({ serviceWorkers: 'block' }); const p = await ctx.newPage(); watch(p);
@@ -196,7 +196,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
       }
       return { n: Object.keys(QS).length, bad };
     });
-    ok(r.n === 120 && r.bad.length === 0, `全${r.n}問：正解は ○、まちがいの 選択肢・1文字 ちがう かなは ×、カタカナでも ○${r.bad.length ? '：' + r.bad.join(' ') : ''}`);
+    ok(r.n === 180 && r.bad.length === 0, `全${r.n}問：正解は ○、まちがいの 選択肢・1文字 ちがう かなは ×、カタカナでも ○${r.bad.length ? '：' + r.bad.join(' ') : ''}`);
     await ctx.close();
   }
 
@@ -208,7 +208,9 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await page.goto(base); await page.waitForTimeout(200);
     await newPlayer(page, 0, 3, 'fumineko', true);
     await tap(page, '[data-act="select"]');
-    ok(await page.locator('[data-tab]').count() === 4 && (await page.locator('[data-tab].on').innerText()).includes('3年') && await page.locator('[data-stage]').count() === 6 && await page.locator('[data-stage^="g3-"]').count() === 6, 'ステージえらびに 3〜6年の タブ。3年の タブが えらばれ、3年の 6ステージが 出る');
+    ok(await page.locator('[data-tab]').count() === 6 && (await page.locator('[data-tab].on').innerText()).includes('3年') && await page.locator('[data-stage]').count() === 6 && await page.locator('[data-stage^="g3-"]').count() === 6, 'ステージえらびに 1〜6年の タブ。3年の タブが えらばれ、3年の 6ステージが 出る');
+    await tap(page, '[data-tab="1"]');
+    ok(await page.locator('[data-stage^="g1-"]').count() === 6 && (await page.locator('.screen').innerText()).includes('はじまりの はらっぱ'), '1年の タブで 1年の 6ステージ（はじまりの はらっぱ）');
     await tap(page, '[data-tab="5"]');
     ok((await page.locator('[data-tab].on').innerText()).includes('5年') && await page.locator('[data-stage^="g5-"]').count() === 6 && await page.locator('[data-stage]').count() === 6 && (await player(page)).grade === 5, '5年の タブを おすと 5年の 6ステージに かわり、学年も 5年に なる（同じ ぼうけんしゃの まま）');
     await page.screenshot({ path: `${SHOTS}/05_select_tabs.png` });
@@ -325,9 +327,9 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await ctx.close();
   }
 
-  // ===== 4学年 全24ステージを 通しで クリア =====
+  // ===== 6学年 全36ステージを 通しで クリア =====
   if (want('通し')) {
-    console.log('\n[通しプレイ] 6年の ぼうけんしゃ（ミミウサ）で 3〜6年の 全24ステージ');
+    console.log('\n[通しプレイ] 6年の ぼうけんしゃ（ミミウサ）で 1〜6年の 全36ステージ');
     const phone = await browser.newContext({ ...devices['iPhone SE (3rd gen)'], serviceWorkers: 'block' }); const page = await phone.newPage(); watch(page);
     const hearts = () => page.evaluate(() => window.__kanji.B.hearts);
     await page.goto(base); await page.waitForTimeout(200);
@@ -360,19 +362,19 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
       ok(evos.every((t, i) => t.includes(names[i])), `しんか後の よび名が じゅんばんどおり（${names.slice(0, evos.length).join('→')}）`);
     }
     let pp = await player(page);
-    ok(Object.keys(pp.friends).length === 24, 'なかまが 24ひき ぜんぶ そろう');
+    ok(Object.keys(pp.friends).length === 36, 'なかまが 36ぴき ぜんぶ そろう');
     ok(kana === 0, 'まほうの たての なかまは はじめから 4択（かなタイルが 出ない）');
     ok(firstIsAns / firstAll < 0.45, `選択肢の ならびは 毎回 まぜる（いちばん 上が 正解だった 割合 ${Math.round(firstIsAns / firstAll * 100)}%）`);
     const expect = await page.evaluate(() => STAGES.reduce((s, st) => s + st.qs.reduce((t, q) => t + Math.round(GAME.reward[q.d].exp * (q.t === 'k' ? 0.7 : 1)), 0), 0));
     ok(pp.exp === expect, `けいけんちの 合計が 正しい（${pp.exp}／${expect}）`);
-    ok(Object.values(pp.stars).every(v => v === 3) && Object.keys(pp.stars).length === 24, 'まちがえずに クリアした ステージは みんな ★3');
-    { let n3 = 0; for (const g of [3, 4, 5, 6]) { await page.locator(`[data-tab="${g}"]`).click(); n3 += await page.locator('[data-stage] .done:has-text("★★★")').count(); }
-      ok(n3 === 24, `ステージえらびの 24こ ぜんぶに ★★★（${n3}）`); }
+    ok(Object.values(pp.stars).every(v => v === 3) && Object.keys(pp.stars).length === 36, 'まちがえずに クリアした ステージは みんな ★3');
+    { let n3 = 0; for (const g of [1, 2, 3, 4, 5, 6]) { await page.locator(`[data-tab="${g}"]`).click(); n3 += await page.locator('[data-stage] .done:has-text("★★★")').count(); }
+      ok(n3 === 36, `ステージえらびの 36こ ぜんぶに ★★★（${n3}）`); }
     await page.locator('[data-act="home"]').click(); await page.locator('[data-act="friends"]').click();
-    ok(await page.locator('.zk-card.unk').count() === 0 && await page.locator('[data-f]').count() === 24 && await page.locator('[data-m]').count() === 1, 'なかま図鑑：24ひき ＋ さいしょの なかま、「？」が のこらない');
+    ok(await page.locator('.zk-card.unk').count() === 0 && await page.locator('[data-f]').count() === 36 && await page.locator('[data-m]').count() === 1, 'なかま図鑑：36ぴき ＋ さいしょの なかま、「？」が のこらない');
     await page.screenshot({ path: `${SHOTS}/15_friends.png` });
     await page.locator('[data-act="home"]').click(); await page.locator('[data-act="status"]').click();
-    ok(await page.locator('table.rec tr').count() === 24, 'つよさ画面に 単元ごとの 正かい率（6年は 4学年 24単元）');
+    ok(await page.locator('table.rec tr').count() === 36, 'つよさ画面に 単元ごとの 正かい率（6学年 36単元）');
     {
       const st = await page.evaluate(() => window.__kanji.evoOf(window.__kanji.levelOf(window.__kanji.S.players[1].exp)));
       ok(await page.locator('.zukan .z').count() === 3 && await page.locator('.zukan .locked').count() === 3 - st && await page.locator('.zukan .z.now').count() === 1, `しんかずかん：3だんかい、まだの すがたは かげ（いま ${st}だんかい）`);
@@ -409,7 +411,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await page.waitForTimeout(1500);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     ok(await page.locator('.ov:has-text("おうちの人")').count() === 1, '2びょう 長おしで おうちの人メニュー');
-    ok(await page.locator('.ov table.rec tr').count() === 24, 'おうちの人メニューに 全単元の 正かい率');
+    ok(await page.locator('.ov table.rec tr').count() === 36, 'おうちの人メニューに 全単元の 正かい率');
     ok(!(await page.locator('.ov').innerText()).match(/数字|まほうつかい|入力から/), 'おうちの人メニューに 算数版の 言い方が のこらない');
     await page.screenshot({ path: `${SHOTS}/17_parent.png` });
     await page.locator('#force').click();
@@ -437,7 +439,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     // ぼうけんしゃ 2 と 3 は べつの データ
     pp = await player(page);
     const p2 = await page.evaluate(() => JSON.parse(JSON.stringify(window.__kanji.S.players[1])));
-    ok(Object.keys(pp.friends).length === 0 && pp.grade === 4 && Object.keys(p2.friends).length === 24 && p2.grade === 4, 'ぼうけんしゃ2 と 3 の データは まざらない（3は 4年・なかま 0ひき）');
+    ok(Object.keys(pp.friends).length === 0 && pp.grade === 4 && Object.keys(p2.friends).length === 36 && p2.grade === 4, 'ぼうけんしゃ2 と 3 の データは まざらない（3は 4年・なかま 0ひき）');
     await phone.close();
   }
 
@@ -522,7 +524,7 @@ async function newPlayer(page, slot, grade, partner, useTap) { const t = useTap 
     await pSW.reload(); await pSW.waitForTimeout(500);
     await ctxSW.setOffline(true);
     await pSW.reload(); await pSW.waitForTimeout(500);
-    ok(await pSW.locator('[data-act="slots"]').count() === 1 && await pSW.evaluate(() => typeof STAGES === 'object' && STAGES.length === 24 && typeof MONSTERS === 'object' && typeof GAME === 'object' && typeof KANJI === 'object'), '一度 開いたあとは、電波が なくても 開ける（問題・なかま・漢字の データも）');
+    ok(await pSW.locator('[data-act="slots"]').count() === 1 && await pSW.evaluate(() => typeof STAGES === 'object' && STAGES.length === 36 && typeof MONSTERS === 'object' && typeof GAME === 'object' && typeof KANJI === 'object'), '一度 開いたあとは、電波が なくても 開ける（問題・なかま・漢字の データも）');
     await ctxSW.close();
   }
 

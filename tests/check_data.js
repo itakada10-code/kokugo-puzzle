@@ -61,7 +61,7 @@ const RUBY_FORM = s => !/[{}]/.test(String(s).replace(/\{[^|{}]+\|[^{}]+\}/g, ''
 const REVEAL = ['kaki', 'okuri', 'magira', 'douon', 'dokun'];   // 答えの 漢字を 見せては いけない 問題
 
 for (const st of STAGES) {
-  ok(/^g[3-6]-/.test(st.id) && +st.id[1] === st.grade, `${st.id}：id と 学年が あう`);
+  ok(/^g[1-6]-/.test(st.id) && +st.id[1] === st.grade, `${st.id}：id と 学年が あう`);
   ok(st.qs.length === 5, `${st.id}：5問（${st.qs.length}）`);
   ok(st.monster, `${st.id}：なかまに なる モンスターが ある`);
   perGrade[st.grade] = (perGrade[st.grade] || 0) + st.qs.length;
@@ -109,9 +109,9 @@ const { MONSTERS } = require('../data/monsters.js');
 const used = STAGES.map(st => st.monster);
 for (const st of STAGES) ok(MONSTERS[st.monster] && !MONSTERS[st.monster].start, `${st.id}：モンスター「${st.monster}」が data/monsters.js に ある`);
 ok(new Set(used).size === used.length, `ステージの モンスターが かさならない`);
-ok(Object.values(MONSTERS).filter(m => m.start).length === 3 && Object.keys(MONSTERS).length === 27, `なかまは さいしょの 3びき＋24ひき`);
-for (const g of [3, 4, 5, 6]) ok(perGrade[g] === 30, `${g}年：30問（${perGrade[g]}）`);
-ok(ids.size === 120, `合計 120問（${ids.size}）`);
+ok(Object.values(MONSTERS).filter(m => m.start).length === 3 && Object.keys(MONSTERS).length === 39, `なかまは さいしょの 3びき＋36ぴき`);
+for (const g of [1, 2, 3, 4, 5, 6]) ok(perGrade[g] === 30, `${g}年：30問（${perGrade[g]}）`);
+ok(ids.size === 180, `合計 180問（${ids.size}）`);
 
 console.log(`問題データ：${pass} 件 OK、${fail} 件 NG`);
 bad.forEach(m => console.log('  ✘', m));
